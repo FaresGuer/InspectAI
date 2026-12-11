@@ -115,6 +115,12 @@ Initial category: pcb1.
 Datasets and trained model artifacts are not committed
 to the repository.
 
+M1 adds original-layout pcb1 loading, safe archive extraction, integrity checks,
+reproducible validation splits and RGB/mask preprocessing. See the
+[dataset preparation guide](docs/dataset.md) for manual Downloads-folder import,
+the opt-in downloader, exact commands, split methodology and the exploration
+notebook. Raw data and generated manifests stay outside Git.
+
 ## Repository structure
 
     inspectai/
@@ -134,10 +140,46 @@ Directories will be introduced progressively during development.
 
 See [Roadmap](docs/roadmap.md).
 
+The implementation sequence is M0 foundation; M1 VisA pcb1 data preparation;
+M2 baseline and PatchCore; M3 EfficientAD, evaluation and MLflow; M4 RAG and
+local LLM; M5 persistence and API integration; M6 frontend; M7 deployment
+and optimization; M8 final audit and portfolio. Each milestone requires
+verification and review before proceeding.
+
 ## Installation
 
-Installation instructions will be added and verified during
-the relevant implementation milestones.
+M0 targets **Python 3.11** on native Windows. Run these PowerShell commands
+from the repository root; activation and execution-policy changes are unnecessary:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m inspectai_backend
+```
+
+In another terminal:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
+```
+
+Expected response: `{"status":"ok"}`. OpenAPI documentation is available at
+http://127.0.0.1:8000/docs. Stop the server with Ctrl+C.
+This endpoint reports API liveness, not model or database readiness.
+All application endpoints use the `/api/v1` prefix.
+
+Only the application settings at the top of `.env.example` are active in M0.
+The remaining settings describe future components. No database, GPU, Docker,
+dataset or LLM is needed for M0.
+
+See [Development setup and environment assessment](docs/development.md) for
+Linux commands, dependency maintenance, environment findings and limitations.
 
 ## Model performance
 
@@ -158,7 +200,13 @@ No performance claims are currently made.
 
 ## Project status
 
-Under development.
+M0 complete: environment documented, minimal API running, 18 tests passing,
+Ruff checks passing and clean installation verified. See the
+[roadmap](docs/roadmap.md) for evidence and limitations. M1 is complete:
+1,104 actual pcb1 images and 100 masks validated, 723 training / 181 validation /
+200 held-out test images, all-image preprocessing and exploration notebook
+execution verified, and 74 automated tests passing. M2 has not started and
+requires an explicit request.
 
 ## Disclaimer
 

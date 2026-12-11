@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inspectai"
+version = "0.1.0"
+description = "Industrial inspection and maintenance copilot"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic>=2.10,<3",
+    "pydantic-settings>=2.6,<3",
+    "uvicorn>=0.30,<1",
+]
+
+[project.optional-dependencies]
+data = [
+    "numpy>=2,<3",
+    "pillow>=11,<14",
+]
+notebooks = [
+    "ipykernel>=6,<8",
+    "nbclient>=0.10,<1",
+    "nbformat>=5,<6",
+]
+dev = [
+    "httpx2>=2,<3",
+    "pytest>=8,<10",
+    "ruff>=0.9,<1",
+]
+
+[project.scripts]
+inspectai-api = "inspectai_backend.__main__:main"
+inspectai-data = "inspectai_ml.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["backend/src", "ml/src"]
+include = ["inspectai_backend*", "inspectai_ml*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+inspectai_ml = ["resources/*.csv", "resources/*.json", "resources/LICENSE-DATASET"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "ml/tests"]
+addopts = "-ra --strict-config --strict-markers --import-mode=importlib"
+filterwarnings = ["error"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+src = ["backend/src", "ml/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

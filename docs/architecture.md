@@ -177,3 +177,49 @@ Record significant architectural changes here, including:
 - Alternatives considered
 - Trade-offs
 - Date
+
+### M0 foundation — 2026-12-09
+
+- Decision: package the backend from `backend/src/inspectai_backend` using the
+  root `pyproject.toml`, with an application factory, a health router, Pydantic
+  Settings and an environment-aware Uvicorn launcher.
+- Motivation: imports work through an installed package, configuration is
+  validated, and tests can construct the app without external services.
+- Alternatives considered: a flat import tree or eagerly scaffolding every
+  planned component. The source layout avoids working-directory-dependent
+  imports; future packages are added only when implemented.
+- Trade-offs: the initial package targets Python 3.11 only. M0 validates the
+  backend foundation rather than the compatibility of the full planned stack.
+- API interpretation: endpoint names in the specification are relative to
+  `/api/v1`; M0 provides `GET /api/v1/health`. It reports API liveness, not
+  readiness of future models, databases or LLMs.
+- The loopback-only launcher keeps development local. Database repositories,
+  application services, training and retrieval are introduced at their assigned
+  milestones; no placeholder implementations are added.
+
+See [Development setup](development.md) for environment evidence, configuration,
+dependency reproduction and outstanding hardware/tooling limitations.
+
+### M1 dataset boundary — 2026-12-10
+
+- Decision: add the independently importable `inspectai_ml` source package under
+  `ml/src`, registered alongside the backend in the root Python distribution.
+- Motivation: dataset loading, validation, splitting and preprocessing run
+  without the HTTP application, GPU, model weights or future inference services.
+- The original VisA release remains immutable. A pinned official pcb1 CSV
+  selects files; derived manifests live under artifacts and contain portable
+  paths, hashes, source provenance and explicit preprocessing configuration.
+- Official test assignments remain fixed. Validation uses seeded content groups
+  drawn only from normal official training data. Exact duplicates cannot cross
+  train/validation, and cross-official-split duplicates are rejected.
+- Alternative considered: let a model framework choose a validation/test split.
+  Explicit preparation avoids implicit test leakage and can be audited before M2.
+- Trade-offs: normal-only validation cannot support supervised F1 threshold
+  selection; exact hashing does not detect near-duplicates. Default square
+  resizing is a documented foundation, not a validated model resolution choice.
+- NumPy/Pillow are optional data dependencies; notebook tooling is another extra.
+  PyTorch and Anomalib installation and model behavior remain in M2.
+
+See [Dataset preparation](dataset.md) for source/license details, protocol,
+commands and limitations. M1 was explicitly authorized after the completed M0;
+the original M0-only initial-task text is retained as historical specification.

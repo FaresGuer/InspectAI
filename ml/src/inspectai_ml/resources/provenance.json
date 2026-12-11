@@ -1,0 +1,15 @@
+{
+  "dataset": "Amazon VisA",
+  "release": "VisA_20220922",
+  "category": "pcb1",
+  "repository": "https://github.com/amazon-science/spot-diff",
+  "commit": "2a692ab575001cbde74d402d897a7286086c6199",
+  "split_url": "https://raw.githubusercontent.com/amazon-science/spot-diff/2a692ab575001cbde74d402d897a7286086c6199/split_csv/1cls.csv",
+  "upstream_split_sha256": "a48557e6033318cb90556f706196bc9d247a776a23ea51aecee5a80dd0332995",
+  "pcb1_split_sha256": "e67bea41fec38ff8b726d5b2e26f74a9ecc4efc99717180a9b1d52055207396f",
+  "license": "CC-BY-4.0",
+  "license_url": "https://raw.githubusercontent.com/amazon-science/spot-diff/2a692ab575001cbde74d402d897a7286086c6199/LICENSE-DATASET",
+  "archive_url": "https://amazon-visual-anomaly.s3.us-west-2.amazonaws.com/VisA_20220922.tar",
+  "archive_bytes": 1929840640,
+  "archive_etag": "\"05c830591a1172938cb714895c9e0cfb-113\""
+}

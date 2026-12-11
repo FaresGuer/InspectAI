@@ -16,6 +16,7 @@ skills, reproducibility, software quality and technical understanding.
 Before implementing a feature, consult:
 
 - README.md: Project overview and objectives.
+- docs/project_specification.md: Detailed project requirements.
 - docs/architecture.md: Technical architecture.
 - docs/roadmap.md: Milestones and implementation status.
 

@@ -223,3 +223,26 @@ dependency reproduction and outstanding hardware/tooling limitations.
 See [Dataset preparation](dataset.md) for source/license details, protocol,
 commands and limitations. M1 was explicitly authorized after the completed M0;
 the original M0-only initial-task text is retained as historical specification.
+
+### M2 explicit fitting and inference — 2026-12-13
+
+- Decision: use Anomalib's pinned low-level PyTorch PatchCore model with explicit
+  manifest-controlled fitting and normal-only calibration. Keep the HTTP backend
+  independent of training and model initialization.
+- Motivation: preserve the M1 official held-out test set and avoid framework
+  defaults that calibrate F1 on a validation set derived from test data.
+- A frozen ResNet-18 provides common features for a spatial mean-distance
+  baseline and PatchCore. Local pretrained tensors are loaded explicitly;
+  constructors and inference do not initiate downloads.
+- Normal-only image and map-maximum thresholds use a documented upper order
+  statistic. This supports a normal false-alarm target under exchangeability,
+  not a calibrated anomaly probability or a recall/F1 guarantee.
+- Fitted artifacts contain tensor-only checkpoints, identity/hashes, transform
+  configuration and calibration evidence. Inference loads once, restores maps
+  to source dimensions and returns scores, masks, visualizations and latency.
+- The small backbone and coreset target workstation resource limits. Square
+  resizing and normal-only calibration constrain localization and threshold
+  selection. Both models were fitted and calibrated on CUDA, then reloaded on
+  CPU and CUDA for held-out inference checks.
+
+See [M2 models](models.md) for configuration, setup, commands and current evidence.

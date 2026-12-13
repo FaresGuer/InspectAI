@@ -205,8 +205,10 @@ Ruff checks passing and clean installation verified. See the
 [roadmap](docs/roadmap.md) for evidence and limitations. M1 is complete:
 1,104 actual pcb1 images and 100 masks validated, 723 training / 181 validation /
 200 held-out test images, all-image preprocessing and exploration notebook
-execution verified, and 74 automated tests passing. M2 has not started and
-requires an explicit request.
+execution verified, and 74 automated tests passing. M2 is complete. The feature
+baseline and PatchCore were fitted on the RTX 3050, then reloaded on CPU and CUDA
+for held-out image checks. All 120 automated tests passed. M3 requires an explicit
+request. See [M2 setup and results](docs/models.md).
 
 ## Disclaimer
 

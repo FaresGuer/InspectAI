@@ -2,10 +2,10 @@
 
 ## Current milestone
 
-M1 — Dataset Preparation
+M2 — Computer Vision Pipeline
 
-M0 and M1 are complete. M1's actual-data audit was verified on 2026-12-10.
-Stop here for user review. M2 remains unstarted and requires an explicit request.
+M0 through M2 are complete. M2's actual fitting and unseen-image inference were
+verified on 2026-12-13. M3 requires an explicit request.
 
 ## Project milestones
 
@@ -61,21 +61,27 @@ measured audit results, reproduction commands and remaining limitations.
 
 ### M2 — Computer Vision Pipeline
 
-Status: Not started
+Status: Complete. Actual fitting and unseen-image inference verified on 2026-12-13.
 
-- [ ] Implement feature-distance baseline.
-- [ ] Implement PatchCore.
-- [ ] Fit model on normal images.
-- [ ] Calibrate thresholds.
-- [ ] Implement inference pipeline.
-- [ ] Generate anomaly maps and masks.
-- [ ] Generate visual overlays.
-- [ ] Save model artifacts.
+- [x] Implement feature-distance baseline.
+- [x] Implement PatchCore.
+- [x] Fit both models on normal images.
+- [x] Calibrate thresholds on separate validation normals.
+- [x] Implement inference pipeline.
+- [x] Generate anomaly maps and masks.
+- [x] Generate visual overlays.
+- [x] Save model artifacts.
 
 Acceptance criteria:
 
 A real fitted model produces anomaly predictions and
 visualizations on unseen PCB images.
+
+Result: satisfied. Both models were fitted on 723 normal images on the RTX 3050
+and calibrated on the 181 separate validation normals. Each restored artifact
+produced scores and source-resolution maps, masks and overlays for two unseen
+official test images. All 120 automated tests, Ruff checks and pip dependency
+checks passed. See [models.md](models.md) for exact commands and results.
 
 ### M3 — Evaluation and MLOps
 
@@ -400,3 +406,95 @@ compatibility or model performance is claimed. No M1 acceptance blocker remains.
 
 M1 is complete. No model training, M2 implementation, commit, push or deployment
 was performed. M2 requires an explicit request.
+
+### M2 implementation started — 2026-12-13
+
+Historical snapshot from before the verified ML installation and real-model run.
+
+The user explicitly requested M2 and approved the approximately 45 MB ResNet-18
+weight download. The official file was downloaded and its hash verified. The
+user chose to download the large CUDA PyTorch wheel manually; the agent's
+duplicate wheel download was stopped.
+
+Implemented but not yet verified with an installed ML runtime:
+
+- `feature_models.py`: a frozen ResNet-18 spatial mean-distance baseline and
+  composition with pinned Anomalib PatchCore, including actual k-center coreset
+  and distance/map APIs inspected from the published wheel.
+- `training.py`: explicit normal-only fitting and separate normal validation
+  calibration; checkpoint, metadata, model identity and calibration evidence.
+- `inference.py`: artifact verification, tensor-only loading, raw distances,
+  source-resolution maps/masks, fixed-scale heatmaps/overlays and latency.
+- `model_cli.py`: separate fit and predict commands with explicit local weights.
+- Optional ML dependencies declared in `pyproject.toml`. No transitive ML lock
+  or completed dependency installation is claimed before actual resolution.
+
+Implemented and tested without the optional ML runtime:
+
+- `model_data.py`: verify pinned M1 provenance, sample fingerprint, official
+  labels/test assignments, deterministic validation partition, counts and current
+  source image checksums before consuming training/calibration images.
+- `calibration.py`: normal-only upper order statistic with strict comparison,
+  finite-value checks and rejection of insufficient calibration samples.
+- `model_config.py`: validated configuration and calibrated artifact identity.
+
+Actual checks:
+
+| Check | Result |
+| --- | --- |
+| Full available automated suite | 108 passed; two ML modules skipped because PyTorch is unavailable. |
+| Existing M0/M1 tests | All 74 remain passing. |
+| Ruff lint / formatting | Passed; 42 files already formatted. |
+| Model CLI help | Executed successfully without importing an ML runtime. |
+| `pip check` | No broken requirements in the currently installed M0/M1 environment. |
+| Official package metadata and Anomalib source API inspection | Completed; not a substitute for runtime tests. |
+
+Skipped modules: `test_feature_models.py` and `test_inference.py`. They contain
+actual tiny-tensor model and inference/export tests, with no weight downloads or
+model-accuracy claims. They must be executed after the runtime is installed.
+
+Files added: `ml/src/inspectai_ml/calibration.py`, `model_config.py`,
+`model_data.py`, `feature_models.py`, `training.py`, `inference.py`,
+`model_cli.py`, their test modules, and `docs/models.md`. Root packaging,
+README, architecture and this roadmap were updated. M1 data/artifacts remain
+unchanged.
+
+Remaining M2 work: verify the manually obtained PyTorch wheel hash, resolve and
+install compatible ML dependencies, record their actual versions, verify CUDA
+and CPU operation, execute both skipped test modules, fit both models on real
+training normals, calibrate on the separate validation set, and inspect saved
+predictions on unseen images. M2 acceptance is not yet satisfied. M3 has not
+started. No commit, push or deployment was performed.
+
+### M2 completed on 2026-12-13
+
+The manually supplied PyTorch wheel and the matching torchvision wheel verified
+against the official SHA-256 values. PyTorch 2.10.0+cu126 and torchvision
+0.25.0+cu126 installed with Anomalib 2.9.1 and timm 1.0.32 in the project
+environment. CUDA 12.6 executed a matrix multiplication on the RTX 3050.
+The installed ML versions are recorded in `requirements-ml.lock` with the wheel
+builds specified in the model guide.
+
+The initial runtime checks caught missing BatchNorm counters in the legacy
+pretrained checkpoint and warnings from Anomalib 2.9.1. The compatibility
+changes load the checkpoint through torchvision before copying tensors to timm,
+scope the unrelated import warnings, and call Anomalib's k-center sampler
+directly. The full suite subsequently passed 120 tests with no skips.
+
+Both models used seed 42 and the same M1 manifest. The audit verified 723
+training identities, 181 calibration identities, and no official test images in
+either group. PatchCore retained 740 feature vectors of dimension 384. Saved
+calibration scores reproduced both thresholds for each model.
+
+The two deterministically selected held-out images produced the expected normal
+and anomalous classifications from both models on CPU and CUDA. The CLI also
+reproduced the CUDA PatchCore anomaly score and mask. The saved maps, masks and
+overlays retained the source dimensions. CPU and CUDA differed slightly in
+scores and mask pixel counts. See `artifacts/m2/m2_audit.json` for actual outputs,
+fit durations and peak CUDA allocation. The smoke checks cover two images.
+Full evaluation and benchmarking are M3 deliverables.
+
+Updated `feature_models.py` and its regression tests, added
+`requirements-ml.lock`, and recorded results in the README, architecture,
+model guide and roadmap. The separate CPU-only build and other platforms remain
+unverified. Square input resizing and normal-only validation remain limitations.

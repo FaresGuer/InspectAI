@@ -2,6 +2,8 @@
 
 import os
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
@@ -10,6 +12,25 @@ import torch
 from torch.nn import functional as F
 
 from inspectai_ml.model_config import ModelConfig
+
+
+@contextmanager
+def anomalib_import_warnings() -> Iterator[None]:
+    """Ignore deprecated imports of unrelated models in Anomalib 2.9.1."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=r"Importing from timm\.models\.layers is deprecated",
+            category=FutureWarning,
+            module=r"timm\.models\.layers",
+        )
+        warnings.filterwarnings(
+            "ignore",
+            message=r"The anomalib\.models\.components\.dinov2 package",
+            category=FutureWarning,
+            module=r"anomalib\.models\.image\.dinomaly\.components\.layers",
+        )
+        yield
 
 
 def select_device(requested: str) -> torch.device:
@@ -35,20 +56,7 @@ class FeatureModel:
     """
 
     def __init__(self, config: ModelConfig, device: str = "auto") -> None:
-        # Anomalib 2.9.1 imports unrelated model families with deprecated imports.
-        with warnings.catch_warnings():
-            warnings.filterwarnings(
-                "ignore",
-                message=r"Importing from timm\.models\.layers is deprecated",
-                category=FutureWarning,
-                module=r"timm\.models\.layers",
-            )
-            warnings.filterwarnings(
-                "ignore",
-                message=r"The anomalib\.models\.components\.dinov2 package",
-                category=FutureWarning,
-                module=r"anomalib\.models\.image\.dinomaly\.components\.layers",
-            )
+        with anomalib_import_warnings():
             from anomalib.models.image.patchcore.torch_model import PatchcoreModel
 
         self.config = config

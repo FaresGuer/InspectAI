@@ -2,10 +2,11 @@
 
 ## Current milestone
 
-M2 — Computer Vision Pipeline
+M3 — Evaluation and MLOps
 
-M0 through M2 are complete. M2's actual fitting and unseen-image inference were
-verified on 2026-12-13. M3 requires an explicit request.
+M0 through M3 are complete. The three models were evaluated on the official
+pcb1 test split and tracked in local MLflow. PatchCore is the deployment
+candidate. M4 awaits an explicit request.
 
 ## Project milestones
 
@@ -85,23 +86,28 @@ checks passed. See [models.md](models.md) for exact commands and results.
 
 ### M3 — Evaluation and MLOps
 
-Status: Not started
+Status: Complete. See [measured results and reproduction commands](evaluation.md).
 
-- [ ] Implement EfficientAD.
-- [ ] Implement evaluation metrics.
-- [ ] Measure image-level AUROC.
-- [ ] Measure pixel-level AUROC and AUPRO.
-- [ ] Measure precision, recall and F1.
-- [ ] Benchmark inference latency.
-- [ ] Measure memory consumption.
-- [ ] Integrate MLflow.
-- [ ] Compare models.
-- [ ] Select deployment candidate.
+- [x] Implement EfficientAD and exercise its real network on synthetic inputs.
+- [x] Implement evaluation metrics.
+- [x] Measure image-level AUROC for all three models.
+- [x] Measure pixel-level AUROC and AUPRO for all three models.
+- [x] Measure precision, recall and F1 for all three models.
+- [x] Benchmark inference latency and memory consumption for all three models.
+- [x] Integrate MLflow and log all three completed runs.
+- [x] Fit and evaluate EfficientAD, then compare all three models.
+- [x] Select PatchCore as the deployment candidate.
 
 Acceptance criteria:
 
 A reproducible comparison of actual model performance
 is documented.
+
+On the full 200-image pcb1 test split, PatchCore had the highest image F1
+(0.8000), followed by EfficientAD-S (0.7640) and the feature-distance baseline
+(0.6228). EfficientAD-S had the highest image AUROC (0.9173) and AUPRO (0.8900).
+PatchCore detected 70 of 100 anomalies and flagged 5 of 100 normal boards at
+its saved threshold. The ranking is saved in `artifacts/m3/candidate.json`.
 
 ### M4 — RAG and LLM
 
@@ -498,3 +504,30 @@ Updated `feature_models.py` and its regression tests, added
 `requirements-ml.lock`, and recorded results in the README, architecture,
 model guide and roadmap. The separate CPU-only build and other platforms remain
 unverified. Square input resizing and normal-only validation remain limitations.
+
+### M3 implementation started on 2026-12-13
+
+The evaluator processed every official test image and recorded 304 annotated
+defect regions at source resolution. Both CUDA evaluations have finished
+MLflow runs with verified measurements, model identities and checkpoint files.
+The comparison command and EfficientAD-S training and checkpoint paths were
+implemented. The real EfficientAD fit awaited the pretrained teacher and
+Imagenette training archive at this point.
+
+The full test suite passed 127 tests with no skips. Ruff lint and formatting
+checks passed, and `pip check` found no broken requirements. See
+[M3 evaluation](evaluation.md) for the measurements, limitations and commands.
+
+### M3 completed on 2026-12-13
+
+The user supplied the two archives. The EfficientAD-S run verified the teacher
+checksum, read the 9,469 Imagenette training images, and completed 10 epochs on
+the 723 normal training boards. An audit reproduced both saved thresholds from
+the separate 181 normal validation boards. Evaluation saved 200 official test
+predictions and finished a third local MLflow run. The comparison selected
+PatchCore (model `442f0a8bf132a51a`) under the prespecified F1-first ranking.
+
+The final full test suite passed 127 tests with no skips. Ruff lint and format
+checks passed, and `pip check` found no broken requirements. The EfficientAD
+CPU smoke check matched CUDA decisions on 16 samples with small score
+differences. The full evaluation and benchmarks were run on CUDA.

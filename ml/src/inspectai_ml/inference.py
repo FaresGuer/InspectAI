@@ -28,6 +28,7 @@ class Prediction:
     anomaly_map: np.ndarray
     mask: np.ndarray
     latency_ms: float
+    score_semantics: str = "feature distance, not a probability"
 
     def summary(self) -> dict:
         """Return JSON-compatible evidence without large arrays or diagnostic claims."""
@@ -41,7 +42,7 @@ class Prediction:
             "width": self.mask.shape[1],
             "height": self.mask.shape[0],
             "above_threshold_pixels": int(self.mask.sum()),
-            "score_semantics": "feature distance, not a probability",
+            "score_semantics": self.score_semantics,
         }
 
 
@@ -76,7 +77,12 @@ class InferenceEngine:
             ):
                 raise ValueError("Invalid saved calibration contract")
         self.metadata = metadata
-        self.model = FeatureModel(config, device)
+        if config.algorithm == "efficient_ad":
+            from inspectai_ml.efficient_ad import EfficientAdScorer
+
+            self.model = EfficientAdScorer(config, device)
+        else:
+            self.model = FeatureModel(config, device)
         checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
         self.model.restore(checkpoint)
 
@@ -123,6 +129,7 @@ class InferenceEngine:
             anomaly_map=anomaly_map,
             mask=mask,
             latency_ms=(time.perf_counter() - started) * 1000,
+            score_semantics=self.metadata["transforms"]["score_semantics"],
         )
 
 

@@ -183,10 +183,11 @@ Linux commands, dependency maintenance, environment findings and limitations.
 
 ## Model performance
 
-Evaluation results will be published after completing
-reproducible experiments.
-
-No performance claims are currently made.
+On the 200 held-out VisA pcb1 images, PatchCore reached 82.5% accuracy and
+the highest image F1 (0.8000) at its saved threshold. EfficientAD-S reached
+the highest image AUROC (0.9173) and AUPRO (0.8900). PatchCore is the deployment
+candidate under the F1-first ranking. The [M3 evaluation guide](docs/evaluation.md)
+records the comparison, inference benchmarks and reproduction commands.
 
 ## Future extensions
 
@@ -207,8 +208,10 @@ Ruff checks passing and clean installation verified. See the
 200 held-out test images, all-image preprocessing and exploration notebook
 execution verified, and 74 automated tests passing. M2 is complete. The feature
 baseline and PatchCore were fitted on the RTX 3050, then reloaded on CPU and CUDA
-for held-out image checks. All 120 automated tests passed. M3 requires an explicit
-request. See [M2 setup and results](docs/models.md).
+for held-out image checks. All 120 automated tests passed. See
+[M2 setup and results](docs/models.md). M3 is complete. All three models were
+evaluated on the official test split and recorded in local MLflow. The roadmap
+tracks the selected candidate and its measured limitations.
 
 ## Disclaimer
 

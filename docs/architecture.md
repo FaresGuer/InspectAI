@@ -246,3 +246,13 @@ the original M0-only initial-task text is retained as historical specification.
   CPU and CUDA for held-out inference checks.
 
 See [M2 models](models.md) for configuration, setup, commands and current evidence.
+
+### M3 offline evaluation and tracking — 2026-12-13
+
+The offline evaluator loads the same model artifacts through the inference
+engine and checks their data identities against the M1 manifest. It evaluates
+the official test split at source resolution and benchmarks the inference
+path on fixed validation inputs. A local SQLite MLflow store captures the
+configuration, scores and checkpoint without requiring a tracking server.
+Pixel metrics use fixed-size histograms to bound memory at source resolution.
+See [M3 evaluation](evaluation.md) for the metric definitions and trade-offs.

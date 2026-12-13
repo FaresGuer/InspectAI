@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
@@ -18,6 +19,9 @@ from inspectai_ml.feature_models import FeatureModel
 from inspectai_ml.model_config import ModelConfig, model_identity
 from inspectai_ml.model_data import checked_image, partition, read_manifest
 from inspectai_ml.preprocessing import preprocess
+
+if TYPE_CHECKING:
+    from inspectai_ml.efficient_ad import EfficientAdScorer
 
 
 def image_batches(
@@ -45,6 +49,8 @@ def fit_model(
     device: str = "auto",
 ) -> dict:
     """Fit and calibrate on separate normal partitions, without test images."""
+    if config.algorithm not in {"feature_distance", "patchcore"}:
+        raise ValueError("This trainer fits feature distance and PatchCore only")
     if output.exists():
         raise ValueError("Model output exists; use a new version directory")
     manifest = read_manifest(manifest_path)
@@ -84,6 +90,33 @@ def fit_model(
     if model.device.type == "cuda":
         torch.cuda.synchronize()
     fit_seconds = time.perf_counter() - started
+    return save_calibrated_model(
+        model,
+        root,
+        manifest,
+        output,
+        details={
+            "pretrained_weights_sha256": weights_sha,
+            "backbone": "resnet18",
+            "layers": ["layer2", "layer3"],
+            "fit_seconds": fit_seconds,
+            "memory_bank_shape": list(model.model.memory_bank.shape),
+        },
+    )
+
+
+def save_calibrated_model(
+    model: "FeatureModel | EfficientAdScorer",
+    root: Path,
+    manifest: dict,
+    output: Path,
+    *,
+    details: dict,
+) -> dict:
+    """Calibrate a frozen scorer on validation normals and publish its artifact."""
+    config = model.config
+    train = partition(manifest, "train")
+    validation = partition(manifest, "validation")
     calibration = []
     started = time.perf_counter()
     for batch, selected in image_batches(root, validation, config):
@@ -122,15 +155,12 @@ def fit_model(
         "config": asdict(config),
         "transforms": config.transform_metadata(),
         "checkpoint_sha256": checkpoint_hash,
-        "pretrained_weights_sha256": weights_sha,
-        "backbone": "resnet18",
-        "layers": ["layer2", "layer3"],
+        **details,
         "dataset_fingerprint": manifest["fingerprint_sha256"],
         "training_images": [item["image"] for item in train],
         "validation_images": [item["image"] for item in validation],
         "image_calibration": image_threshold,
         "pixel_calibration": pixel_threshold,
-        "fit_seconds": fit_seconds,
         "calibration_seconds": calibration_seconds,
         "device": str(model.device),
         "hardware": torch.cuda.get_device_name()
@@ -143,7 +173,6 @@ def fit_model(
             name: version(name)
             for name in ("torch", "torchvision", "anomalib", "timm", "numpy", "pillow")
         },
-        "memory_bank_shape": list(model.model.memory_bank.shape),
     }
     metadata["model_id"] = model_identity(metadata)
     (output / "calibration.json").write_text(
@@ -158,7 +187,7 @@ def fit_model(
             {
                 "model_id": metadata["model_id"],
                 "output": str(output),
-                "fit_seconds": fit_seconds,
+                "fit_seconds": metadata["fit_seconds"],
             }
         ),
         flush=True,

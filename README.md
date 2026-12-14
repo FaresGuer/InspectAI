@@ -174,9 +174,9 @@ http://127.0.0.1:8000/docs. Stop the server with Ctrl+C.
 This endpoint reports API liveness, not model or database readiness.
 All application endpoints use the `/api/v1` prefix.
 
-Only the application settings at the top of `.env.example` are active in M0.
-The remaining settings describe future components. No database, GPU, Docker,
-dataset or LLM is needed for M0.
+The M0 quickstart uses the application settings at the top of `.env.example`.
+The [M4 RAG guide](docs/rag.md) covers the separate document CLI and local model
+setup.
 
 See [Development setup and environment assessment](docs/development.md) for
 Linux commands, dependency maintenance, environment findings and limitations.
@@ -211,7 +211,9 @@ baseline and PatchCore were fitted on the RTX 3050, then reloaded on CPU and CUD
 for held-out image checks. All 120 automated tests passed. See
 [M2 setup and results](docs/models.md). M3 is complete. All three models were
 evaluated on the official test split and recorded in local MLflow. The roadmap
-tracks the selected candidate and its measured limitations.
+tracks the selected candidate and its measured limitations. M4 is complete.
+The standalone RAG CLI indexes PDFs and returns grounded excerpts or abstains.
+See the [RAG guide](docs/rag.md) for local setup and measured answer quality.
 
 ## Disclaimer
 

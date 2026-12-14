@@ -2,11 +2,11 @@
 
 ## Current milestone
 
-M3 — Evaluation and MLOps
+M4 — RAG and LLM
 
 M0 through M3 are complete. The three models were evaluated on the official
 pcb1 test split and tracked in local MLflow. PatchCore is the deployment
-candidate. M4 awaits an explicit request.
+candidate. M4 is complete. M5 awaits an explicit request.
 
 ## Project milestones
 
@@ -111,24 +111,26 @@ its saved threshold. The ranking is saved in `artifacts/m3/candidate.json`.
 
 ### M4 — RAG and LLM
 
-Status: Not started
+Status: Complete. See [M4 RAG setup and evidence](rag.md).
 
-- [ ] Collect legally usable technical documents.
-- [ ] Implement PDF parsing.
-- [ ] Implement token-aware chunking.
-- [ ] Configure embedding model.
-- [ ] Configure Qdrant.
-- [ ] Implement document indexing.
-- [ ] Implement semantic retrieval.
-- [ ] Integrate local LLM provider.
-- [ ] Implement grounded generation.
-- [ ] Validate source citations.
-- [ ] Evaluate retrieval and answer quality.
+- [x] Create clearly labeled synthetic technical documents and evaluation questions.
+- [x] Implement validated PDF parsing and token-aware chunking.
+- [x] Configure the local BGE embedding model and Qdrant.
+- [x] Implement PDF indexing, deduplication and deletion.
+- [x] Implement and evaluate semantic retrieval.
+- [x] Implement the loopback Ollama provider, grounded generation and citation validation.
+- [x] Run the actual Ollama evaluation and review answer quality and abstention.
 
 Acceptance criteria:
 
 The assistant retrieves relevant documents, generates grounded
 answers and abstains when supporting evidence is unavailable.
+
+On the separate ten-question synthetic holdout, the assistant found the
+correct page first for all six answerable questions, returned all six desired
+excerpts with verifiable citations, and abstained on all four unanswerable
+questions. Selecting numbered sentences also resolved the two wrong excerpts
+on the development set, which now has six correct answers and four abstentions.
 
 ### M5 — Backend Integration
 
@@ -531,3 +533,89 @@ The final full test suite passed 127 tests with no skips. Ruff lint and format
 checks passed, and `pip check` found no broken requirements. The EfficientAD
 CPU smoke check matched CUDA decisions on 16 samples with small score
 differences. The full evaluation and benchmarks were run on CUDA.
+
+### M4 implementation started on 2026-12-14
+
+The CLI indexes text PDFs into local Qdrant and validates Ollama selections
+against retrieved excerpts. On the labeled synthetic corpus, the supplied
+BGE model retrieved the correct page first for all six answerable questions.
+Recall@5 and MRR@5 were both 1.00. A separate CLI audit indexed a two-page
+PDF, recognized a duplicate upload, removed exactly two points, and abstained
+after removal. The full suite passed 146 tests, including real BGE inference
+and the structured provider contract. Real Ollama answer and abstention
+evaluation awaited the local model.
+
+Docker Desktop 4.102.0 responded on the `desktop-linux` context. Its Linux
+engine reports Docker Engine 29.10.1 and a WSL 2 kernel
+(`6.18.58.1-microsoft-standard-WSL2`). M4 runs its document index in Qdrant
+local mode.
+
+### M4 completed on 2026-12-14
+
+The user supplied BGE and Qwen2.5 1.5B. The first Ollama GPU request timed out
+on this workstation. CPU generation worked and is the default. The initial
+development evaluation exposed irrelevant quotations on unsupported questions,
+so the final configuration tightened the cutoff and limited selection to one
+directly supporting excerpt. The final holdout achieved Recall@5 and MRR@5 of
+1.00, verified six excerpts and their pages, and abstained on four unsupported
+questions. Its mean retrieval and generation time was 2.82 seconds on CPU.
+The revised development run returned the requested fact on four of six
+answerable questions and abstained on all four unsupported questions.
+
+The final full suite passed 148 tests with no skips. Ruff lint and formatting
+checks passed and `pip check` found no broken requirements. The
+[RAG guide](rag.md) records the model digest, evaluation cases, actual outputs
+and the remaining limitations.
+
+### M4 evidence selection verification on 2026-12-14
+
+Ollama now selects among numbered sentences and InspectAI resolves the ID to
+the original text. The revised workflow answered all six supported questions
+and abstained on all four unsupported questions on each of the existing
+synthetic sets. The same models, question sets and retrieval cutoff were
+used. All 150 tests, Ruff checks and the dependency check passed.
+
+### M4 real manual verification on 2026-12-14
+
+On Raspberry Pi's 36-page Pico-series guide, the unchanged RAG pipeline
+returned the expected answer on its designated page for one of eight covered
+questions and correctly abstained on three of four out-of-scope questions.
+The designated page appeared in the top five for seven questions before score
+filtering and two after it. Some verbatim citations were irrelevant to the
+question. The [RAG guide](rag.md#real-manual-verification) records the edition,
+question set, reproducible checks and saved results.
+
+### M4 retrieval and reranking experiment on 2026-12-14
+
+On the same Pico development questions, the designated page appeared in the
+top five for two of eight answerable questions with the saved cosine cutoff,
+seven of eight with a 0.00 cutoff, and eight of eight when reranking 20 dense
+candidates. All three variants produced one correct answer with the designated
+page. The dense baseline abstained on three of four unsupported questions.
+Both wider variants abstained on zero. Reranking remains opt-in. See the
+[RAG guide](rag.md#retrieval-and-reranking-experiment) for the configuration
+and run artifacts. The CLI smoke check returned both serial interfaces with
+the correct page citation. All 151 tests, Ruff checks and `pip check` passed.
+
+### M4 evidence-selection LoRA pilot on 2026-12-14
+
+Qwen2.5-1.5B-Instruct was adapted on 96 examples from four manuals with a
+separate validation manual. Only the 2,179,072 LoRA parameters were trained.
+The matched Ollama replay on the excluded Pico manual improved from one to
+four correct cited answers out of eight. Both models abstained on zero of
+four unsupported questions. The adapter is an opt-in experimental model.
+The [pilot report](rag_adapter.md) records training, export, and comparison
+commands and measurements. All 154 tests passed, along with Ruff and the
+dependency check.
+
+### M4 shortlist and verification follow-up on 2026-12-14
+
+The opt-in profile combines sentence reranking, the LoRA selector, a
+question-coverage check and a separate span verifier. Its settings were
+fixed on the Pico development replay. On the fresh Arduino GIGA manual it
+improved correctly cited answers from two to five out of eight and preserved
+the default's four out of four unsupported abstentions. It is a candidate
+profile for M5 integration. The [evaluation report](rag.md#shortlist-and-verification-follow-up)
+records the remaining misses, timing and reproduction commands. The standard
+ask CLI was verified on a supported question and an unsupported question.
+All 162 tests passed, along with Ruff and the dependency check.

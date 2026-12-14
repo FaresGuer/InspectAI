@@ -1,0 +1,92 @@
+{
+  "held_out_pdf_sha256": [
+    "054382adb386383ee6da52901924f5f5c33016b13b8bd14bc8d39b34c876a799"
+  ],
+  "manuals": [
+    {
+      "filename": "uno-r4-minima.pdf",
+      "url": "https://docs.arduino.cc/resources/datasheets/ABX00080-datasheet.pdf",
+      "sha256": "cd4922e889c69dd2579d85588da2eedcb00f0bf684d13e0dad2cac88bd2df61a",
+      "split": "train",
+      "questions": [
+        {"id": "uno-mcu", "question": "Which Renesas microcontroller is on the UNO R4 Minima?", "page": 1, "anchors": ["R7FA4M1AB3CFM"]},
+        {"id": "uno-programming-port", "question": "Which connector can be used both to program the Minima and exchange serial data?", "page": 9, "anchors": ["USB-C", "serial communication"]},
+        {"id": "uno-dac-pin", "question": "I need the Minima's analog output. Which pin is connected to its DAC?", "page": 9, "anchors": ["A0 analog pin"]},
+        {"id": "uno-pin-current", "question": "What upper current per GPIO does the R4 Minima manual list?", "page": 10, "anchors": ["up to 8 mA"]},
+        {"id": "uno-pin-rail", "question": "What standard voltage do the Minima pins operate at apart from its dedicated lower-voltage supply pin?", "page": 10, "anchors": ["except for the 3.3V pin", "5 V"]},
+        {"id": "uno-pin-clock", "question": "At what frequency does the main Cortex-M4 processor in the UNO R4 Minima run?", "page": 8, "anchors": ["48 MHz"]},
+        {"id": "uno-reset-life", "question": "What is the rated mechanical lifetime in cycles of the Minima reset switch?", "page": null, "anchors": []},
+        {"id": "uno-assembly-torque", "question": "What tightening torque does the guide specify for mounting screws on an UNO R4 Minima?", "page": null, "anchors": []},
+        {"id": "uno-serial-jitter", "question": "What guaranteed serial transmit timing jitter in nanoseconds does the Minima manual give?", "page": null, "anchors": []}
+      ]
+    },
+    {
+      "filename": "mega-2560.pdf",
+      "url": "https://docs.arduino.cc/resources/datasheets/A000067-datasheet.pdf",
+      "sha256": "e5639fd9c4474186a59e66616454b933854f733f6a4b1c5a02b46f7143249763",
+      "split": "train",
+      "questions": [
+        {"id": "mega-main-cpu", "question": "Which chip serves as the Mega 2560 Rev3 main processor?", "page": 7, "anchors": ["ATmega2560"]},
+        {"id": "mega-serial-cpu", "question": "Which separate processor handles the Mega's USB serial bridge?", "page": 7, "anchors": ["USB serial processor", "ATmega16U2"]},
+        {"id": "mega-digital-lines", "question": "How many digital input/output pins does the Mega 2560 Rev3 have?", "page": 1, "anchors": ["54 digital input/output"]},
+        {"id": "mega-hardware-serial", "question": "How many hardware serial ports are fitted to the Mega 2560 Rev3?", "page": 1, "anchors": ["4 UARTs"]},
+        {"id": "mega-offline-cable", "question": "What type of USB cable connects a Mega 2560 Rev3 to a computer for offline programming?", "page": 8, "anchors": ["Type-B USB cable"]},
+        {"id": "mega-clock-speed", "question": "What frequency does the Mega 2560 Rev3 main ATmega processor use?", "page": 1, "anchors": ["frequency of 16 MHz"]},
+        {"id": "mega-usb-cable-length", "question": "What maximum USB cable length does this manual specify for reliable Mega enumeration?", "page": null, "anchors": []},
+        {"id": "mega-board-torque", "question": "How much torque should be applied to the Mega PCB's mounting screws?", "page": null, "anchors": []},
+        {"id": "mega-capacitor-life", "question": "What service life in hours does the manual give for the Mega's electrolytic capacitors?", "page": null, "anchors": []}
+      ]
+    },
+    {
+      "filename": "nano-every.pdf",
+      "url": "https://docs.arduino.cc/resources/datasheets/ABX00028-datasheet.pdf",
+      "sha256": "a4ef39693f67492172538940cbfdf40d1c3483caf05c6ab91307606a8968d078",
+      "split": "train",
+      "questions": [
+        {"id": "every-bridge-processor", "question": "Which processor bridges USB to the Nano Every's main AVR?", "page": 1, "anchors": ["ATSAMD11D14A"]},
+        {"id": "every-smt-mounting", "question": "How do I mount a Nano Every as an SMT component without pin headers?", "page": 1, "anchors": ["castellated pads"]},
+        {"id": "every-cpu-clock", "question": "What upper clock frequency is given for the Nano Every's main processor?", "page": 5, "anchors": ["up to 20MHz"]},
+        {"id": "every-power-entry", "question": "What supply entry points does the Nano Every power tree list?", "page": 6, "anchors": ["USB connector, VIN or VUSB"]},
+        {"id": "every-debug-pitch", "question": "What pitch does the Nano Every use for its debug test pads?", "page": 9, "anchors": ["100 mil pitch"]},
+        {"id": "every-header-count", "question": "What is the number of pins per board header on the Nano Every?", "page": 8, "anchors": ["two 15 pin connectors"]},
+        {"id": "every-swd-cable-length", "question": "What maximum cable length does the Nano Every manual prescribe for SWD?", "page": null, "anchors": []},
+        {"id": "every-smt-paste-type", "question": "What solder paste type number is specified for the Nano Every castellated joints?", "page": null, "anchors": []},
+        {"id": "every-vin-fuse", "question": "What replacement fuse part number is specified for the Nano Every's VIN input?", "page": null, "anchors": []}
+      ]
+    },
+    {
+      "filename": "adc-breakouts.pdf",
+      "url": "https://learn.adafruit.com/adafruit-4-channel-adc-breakouts.pdf",
+      "sha256": "c71c6627222b9beb9d9fde0e69c2d019ba530d814105d165fc1f3de15a9f18fb",
+      "split": "train",
+      "questions": [
+        {"id": "adc-ads1115-resolution", "question": "How many bits of precision does the ADS1115 provide?", "page": 6, "anchors": ["16-bit precision", "ADS1115"]},
+        {"id": "adc-ads1015-rate", "question": "What sample rate does the guide list for the ADS1015 version?", "page": 6, "anchors": ["3300 samples/second"]},
+        {"id": "adc-default-address", "question": "Which address does the breakout use when I leave the I2C jumpers untouched?", "page": 10, "anchors": ["default I2C address is 0x48"]},
+        {"id": "adc-a0-closed", "question": "What I2C address should I use when the A0 jumper is closed?", "page": 11, "anchors": ["A0 is soldered closed", "0x49"]},
+        {"id": "adc-alert-purpose", "question": "What electrical signal can the ALRT pin on the converter output?", "page": 12, "anchors": ["Digital comparator output"]},
+        {"id": "adc-differential-noise", "question": "Which measurement mode does the guide describe as better at rejecting electrical noise?", "page": 18, "anchors": ["Differential measurements", "electromagnetic noise"]},
+        {"id": "adc-alert-drive", "question": "What maximum output sink current does this breakout guide specify for ALRT?", "page": null, "anchors": []},
+        {"id": "adc-calibration-interval", "question": "How often does this guide require the ADS1115 to be recalibrated with an external standard?", "page": null, "anchors": []},
+        {"id": "adc-input-divider", "question": "What divider resistor part number is required to measure signals from the 24 V test fixture?", "page": null, "anchors": []}
+      ]
+    },
+    {
+      "filename": "nano-esp32.pdf",
+      "url": "https://docs.arduino.cc/resources/datasheets/ABX00083-datasheet.pdf",
+      "sha256": "7fae33871b4f6caa7eb380c5d274c9625f110b11aea041dbb4a94066bf23e8b1",
+      "split": "validation",
+      "questions": [
+        {"id": "esp32-module", "question": "What u-blox radio module contains the SoC on the Nano ESP32?", "page": 5, "anchors": ["NORA-W106-10B"]},
+        {"id": "esp32-wireless", "question": "Which two wireless technologies does the Nano ESP32 module support?", "page": 5, "anchors": ["Wi-Fi", "Bluetooth"]},
+        {"id": "esp32-timer-width", "question": "How wide are the Nano ESP32's system timer and its counters?", "page": 10, "anchors": ["52-bit system timer"]},
+        {"id": "esp32-pin-voltage", "question": "What signal voltage do all the Nano ESP32's digital and analog pins use?", "page": 13, "anchors": ["digital & analog pins", "3.3 V"]},
+        {"id": "esp32-vin-range", "question": "What operating range does the guide recommend for the Nano ESP32 VIN pin?", "page": 13, "anchors": ["6-21 V"]},
+        {"id": "esp32-can-fd", "question": "Does the Nano ESP32's TWAI interface support CAN FD frames?", "page": 12, "anchors": ["NOT compatible with CAN FD"]},
+        {"id": "esp32-timer-drift", "question": "What is the system timer's guaranteed drift in parts per million over a year?", "page": null, "anchors": []},
+        {"id": "esp32-psram-endurance", "question": "How many guaranteed write cycles are specified for embedded PSRAM?", "page": null, "anchors": []},
+        {"id": "esp32-can-cable", "question": "What exact maximum CAN cable length is guaranteed for the Nano ESP32 at every supported bitrate?", "page": null, "anchors": []}
+      ]
+    }
+  ]
+}

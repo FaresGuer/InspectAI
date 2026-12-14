@@ -256,3 +256,22 @@ path on fixed validation inputs. A local SQLite MLflow store captures the
 configuration, scores and checkpoint without requiring a tracking server.
 Pixel metrics use fixed-size histograms to bound memory at source resolution.
 See [M3 evaluation](evaluation.md) for the metric definitions and trade-offs.
+
+### M4 document retrieval and grounded excerpts — 2026-12-14
+
+The `inspectai_rag` package runs as a standalone CLI around an explicit
+PDF-to-answer pipeline. PyMuPDF preserves page text, the local BGE model
+provides tokenization and vectors, and embedded Qdrant persists the index
+with a single-process storage lock. This arrangement makes M4 independently
+testable on Windows. A separately hosted Qdrant service can be evaluated
+when the API integration needs concurrent consumers.
+
+The application numbers sentences within retrieved chunks. The local Ollama
+provider selects a sentence ID through a structured output schema. The
+application resolves the ID to its original text and source and returns the
+document evidence separately from inspection observations. See
+[M4 RAG setup and evidence](rag.md).
+
+The optional evidence profile reranks individual sentences and verifies the
+selected excerpt with a separate local model call before releasing its
+citation. It uses the existing model provider and index.

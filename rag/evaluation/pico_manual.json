@@ -1,0 +1,19 @@
+{
+  "source_url": "https://datasheets.raspberrypi.com/pico/getting-started-with-pico.pdf",
+  "provenance": "Raspberry Pi Ltd, Getting Started with Raspberry Pi Pico-series, Release 26, build d9d02bdfeecd, CC BY-ND 4.0.",
+  "pdf_sha256": "054382adb386383ee6da52901924f5f5c33016b13b8bd14bc8d39b34c876a799",
+  "questions": [
+    {"id": "editor-alternative", "question": "What alternative editor does the guide name for people avoiding VS Code?", "page": 6, "expected": ["VSCodium"]},
+    {"id": "compile-output", "question": "What file format does the Pico extension's Compile action produce for loading onto the board?", "page": 9, "expected": ["UF2"]},
+    {"id": "blink-mass-storage", "question": "When loading the blink example, which button do I hold while connecting the board so it appears as a USB drive?", "page": 10, "expected": ["BOOTSEL"]},
+    {"id": "initial-breakpoint", "question": "Where does the debugger automatically place its first breakpoint when starting a project in VS Code?", "page": 11, "expected": ["main"]},
+    {"id": "serial-destinations", "question": "Which two interfaces can carry standard input and output on a Pico-series device?", "page": 14, "expected": ["UART", "USB CDC"]},
+    {"id": "probe-protocol", "question": "Which protocol does the Debug Probe use for the vendor-specific USB interface that carries SWD data?", "page": 19, "expected": ["CMSIS-DAP v2"]},
+    {"id": "binary-metadata", "question": "Which command-line utility can read the information embedded in a Pico-series binary?", "page": 23, "expected": ["picotool"]},
+    {"id": "pico2-build-target", "question": "What CMake option selects a Pico 2 when using the command-line toolchain?", "page": 26, "expected": ["-DPICO_BOARD=pico2"]},
+    {"id": "test-pad-map", "question": "What are the factory fixture test-pad coordinates for the Pico 2 PCB?", "page": null, "expected": []},
+    {"id": "refurbished-warranty", "question": "How many months of warranty does a refurbished Pico-series board carry?", "page": null, "expected": []},
+    {"id": "reflow-profile", "question": "What factory solder reflow temperature profile does this manual prescribe for Pico 2 assembly?", "page": null, "expected": []},
+    {"id": "breakpoint-csv-export", "question": "Which VS Code command exports the Pico debugger's breakpoints into a CSV file?", "page": null, "expected": []}
+  ]
+}

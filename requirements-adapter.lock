@@ -1,0 +1,3 @@
+# Optional M4 evidence-selection LoRA training dependencies.
+accelerate==1.16.0
+peft==0.22.0

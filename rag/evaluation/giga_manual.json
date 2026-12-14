@@ -1,0 +1,19 @@
+{
+  "source_url": "https://docs.arduino.cc/resources/datasheets/ABX00063-datasheet.pdf",
+  "provenance": "Arduino GIGA R1 WiFi User Manual, SKU ABX00063, 21-page edition marked 12/12/2026.",
+  "pdf_sha256": "003f0737c45624564f4ffb1c883287f23cff39b0f453e95ee1243c0ad077dfea",
+  "questions": [
+    {"id": "giga-core-clocks", "question": "What are the clock frequencies for the Cortex-M7 and Cortex-M4 cores on the GIGA R1 WiFi?", "page": 10, "expected": ["480 MHz", "240 MHz"]},
+    {"id": "giga-intercore-calls", "question": "How can one core invoke a function running on the other core?", "page": 10, "expected": ["Remote Procedure Call"]},
+    {"id": "giga-radio-module", "question": "Which radio module part number provides Wi-Fi and Bluetooth on the GIGA board?", "page": 10, "expected": ["LBEE5KL1DX-883"]},
+    {"id": "giga-external-flash", "question": "How much external NOR flash does the GIGA R1 WiFi have?", "page": 11, "expected": ["16 MB", "NOR Flash"]},
+    {"id": "giga-usb-host", "question": "Which port lets the GIGA connect to external USB devices as peripherals?", "page": 11, "expected": ["USB 2.0 connector"]},
+    {"id": "giga-vin-converter", "question": "Which converter steps down power supplied through VIN and what output voltage does it produce?", "page": 12, "expected": ["MP2269GD-Z", "5V"]},
+    {"id": "giga-logic-level", "question": "What logic level do the components on the GIGA R1 WiFi use?", "page": 12, "expected": ["3.3V"]},
+    {"id": "giga-bootloader", "question": "How do I enter the bootloader if a sketch locks up the board and it disappears from USB?", "page": 13, "expected": ["double- tapping", "reset button"]},
+    {"id": "giga-flash-endurance", "question": "How many program and erase cycles does this manual guarantee for the external NOR flash?", "page": null, "expected": []},
+    {"id": "giga-usb-error-rate", "question": "What bit error rate does the GIGA manual guarantee for a 10-meter USB link?", "page": null, "expected": []},
+    {"id": "giga-ble-pairings", "question": "How many Bluetooth bonds can application firmware persist across reboots?", "page": null, "expected": []},
+    {"id": "giga-reset-taps", "question": "What exact maximum interval in milliseconds does the manual specify between the reset taps that enter the bootloader?", "page": null, "expected": []}
+  ]
+}

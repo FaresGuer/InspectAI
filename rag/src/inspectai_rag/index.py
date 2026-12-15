@@ -2,17 +2,17 @@
 
 import hashlib
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from qdrant_client import QdrantClient, models
 
+from inspectai_rag.contracts import SourceKind
 from inspectai_rag.documents import chunk_document, read_pdf
 from inspectai_rag.embeddings import Embedder
 from inspectai_rag.reranking import rerank_passages
 
-SourceKind = Literal["technical", "synthetic"]
 DOCUMENT_ID = re.compile(r"[0-9a-f]{64}")
 
 
@@ -28,6 +28,7 @@ class Evidence:
     provenance: str
     source_kind: SourceKind
     score: float
+    start: int | None = None
 
 
 def _equals(field: str, value: str) -> models.FieldCondition:
@@ -47,11 +48,13 @@ class DocumentIndex:
         overlap: int,
         max_bytes: int,
         rerank_pool: int = 0,
+        passage_filter: Callable[[list[Evidence]], list[Evidence]] | None = None,
     ) -> None:
         self.embedder = embedder
         if not 0 <= rerank_pool <= 50:
             raise ValueError("Rerank pool must be between 0 and 50")
         self.rerank_pool = rerank_pool
+        self.passage_filter = passage_filter
         self.content_tokens = (
             min(chunk_size, embedder.sequence_limit) - embedder.special_tokens
         )
@@ -86,7 +89,14 @@ class DocumentIndex:
             exact=True,
         ).count
 
-    def ingest(self, path: Path, provenance: str, source_kind: SourceKind) -> dict:
+    def ingest(
+        self,
+        path: Path,
+        provenance: str,
+        source_kind: SourceKind,
+        *,
+        replace_metadata: bool = False,
+    ) -> dict:
         """Validate, embed, and index a PDF once per file hash."""
         provenance = provenance.strip()
         if not 1 <= len(provenance) <= 500 or source_kind not in {
@@ -107,7 +117,7 @@ class DocumentIndex:
             "chunks": len(chunks),
             "duplicate": count == len(chunks),
         }
-        if result["duplicate"]:
+        if result["duplicate"] and not replace_metadata:
             return result
         points = []
         for start in range(0, len(chunks), 16):
@@ -159,15 +169,15 @@ class DocumentIndex:
         min_score: float,
         document_ids: tuple[str, ...] = (),
         source_kind: SourceKind | None = None,
+        rerank_pool: int | None = None,
     ) -> list[Evidence]:
         """Filter scoped cosine results or rerank a wider candidate pool."""
+        pool = self.rerank_pool if rerank_pool is None else rerank_pool
         if not 1 <= limit <= 10 or not 0 <= min_score <= 1:
             raise ValueError("Invalid retrieval limit or threshold")
-        if 0 < self.rerank_pool < limit:
-            raise ValueError("Rerank pool must be at least as large as the limit")
-        if len(document_ids) > 30 or any(
-            DOCUMENT_ID.fullmatch(doc) is None for doc in document_ids
-        ):
+        if pool and not limit <= pool <= 50:
+            raise ValueError("Rerank pool must be between the result limit and 50")
+        if any(DOCUMENT_ID.fullmatch(doc) is None for doc in document_ids):
             raise ValueError("Invalid document ID filter")
         if source_kind not in {None, "technical", "synthetic"}:
             raise ValueError("Invalid source kind filter")
@@ -184,9 +194,9 @@ class DocumentIndex:
             self.collection,
             query=self.embedder.query(question),
             query_filter=models.Filter(must=must) if must else None,
-            limit=self.rerank_pool or limit,
+            limit=pool or limit,
             with_payload=True,
-            score_threshold=None if self.rerank_pool else min_score,
+            score_threshold=None if pool else min_score,
         ).points
         complete = {}
         results = []
@@ -206,8 +216,9 @@ class DocumentIndex:
                         provenance=payload["provenance"],
                         source_kind=payload["source_kind"],
                         score=point.score,
+                        start=payload.get("start"),
                     )
                 )
-        return (
-            rerank_passages(question, results)[:limit] if self.rerank_pool else results
-        )
+        if self.passage_filter is not None:
+            results = self.passage_filter(results)
+        return (rerank_passages(question, results) if pool else results)[:limit]

@@ -22,6 +22,7 @@ from inspectai_rag.documents import chunk_document, read_pdf  # noqa: E402
 from inspectai_rag.embeddings import SentenceEmbedder  # noqa: E402
 from inspectai_rag.evaluation import evaluate  # noqa: E402
 from inspectai_rag.index import DocumentIndex, Evidence  # noqa: E402
+from inspectai_rag.layout import filter_contents  # noqa: E402
 
 
 class TestEncoder:
@@ -72,7 +73,7 @@ def write_pdf(path, pages, **save_options):
     return path
 
 
-def open_index(path, *, chunk_size=64, rerank_pool=0):
+def open_index(path, *, chunk_size=64, rerank_pool=0, passage_filter=None):
     return DocumentIndex(
         path,
         "test_documents",
@@ -81,6 +82,7 @@ def open_index(path, *, chunk_size=64, rerank_pool=0):
         overlap=3,
         max_bytes=2**20,
         rerank_pool=rerank_pool,
+        passage_filter=passage_filter,
     )
 
 
@@ -106,6 +108,52 @@ def test_chunks_keep_page_and_overlap(tmp_path):
     assert chunks == chunk_document(
         document, TestEncoder(), content_tokens=10, overlap=3
     )
+
+
+@pytest.mark.parametrize("heading", ["Table of Contents", "Table des matières"])
+def test_layout_filters_existing_contents_but_keeps_mixed_page_prose(tmp_path, heading):
+    path = tmp_path / "layout.pdf"
+    with pymupdf.open() as pdf:
+        for title in ("Measurements", heading):
+            page = pdf.new_page()
+            page.insert_text((40, 40), title)
+            for y, label, number in (
+                (70, "Bin capacity", "2"),
+                (90, "Bin inspection", "7"),
+                (110, "Bin maintenance", "12"),
+            ):
+                page.insert_text((40, y), label)
+                width = pymupdf.get_text_length(number, fontsize=11)
+                page.insert_text((525 - width, y), number)
+            if title == heading:
+                page.insert_text((40, 145), "The blue bin stores reference boards.")
+        pdf.save(path)
+
+    storage = tmp_path / "qdrant"
+    index = open_index(storage)
+    try:
+        record = index.ingest(path, "Generated PDF", "technical")
+        original = index.search("bin", limit=5, min_score=0.75)
+        assert len(original) == 2
+        assert all("Bin capacity 2" in passage.text for passage in original)
+    finally:
+        index.close()
+
+    index = open_index(
+        storage, passage_filter=partial(filter_contents, path_for=lambda _: path)
+    )
+    try:
+        filtered = index.search("bin", limit=5, min_score=0.75)
+        by_page = {passage.page: passage for passage in filtered}
+        assert by_page[2].text == "The blue bin stores reference boards."
+        assert by_page[1] == next(passage for passage in original if passage.page == 1)
+        assert {passage.document_id for passage in filtered} == {record["document_id"]}
+        page_text = dict(read_pdf(path, max_bytes=2**20).pages)[2]
+        start = by_page[2].start
+        assert start is not None
+        assert page_text[start : start + len(by_page[2].text)] == by_page[2].text
+    finally:
+        index.close()
 
 
 @pytest.mark.parametrize("name", ["fake.pdf", "fake.txt"])
@@ -316,6 +364,100 @@ def test_no_matching_evidence_skips_ollama(index):
     assert provider.messages is None
 
 
+@pytest.mark.parametrize(
+    ("question", "span", "reason"),
+    [
+        ("Quel outil sert au contrôle des pièces ?", "Caliper", None),
+        ("Quel outil sert au contrôle des pièces ?", None, "unverified_evidence"),
+        ("Quel oscilloscope mesure la tension ?", "Caliper", "no_relevant_sources"),
+    ],
+)
+def test_fallback_verifies_scoped_passages(
+    index, tmp_path, monkeypatch, question, span, reason
+):
+    quote = "Le logiciel Caliper sert aux contrôles des pièces."
+    pdf = write_pdf(tmp_path / "controls.pdf", [quote])
+    other_pdf = write_pdf(
+        tmp_path / "other.pdf", ["Le laboratoire utilise un oscilloscope."]
+    )
+    document = index.ingest(pdf, "Synthetic fixture", "technical")
+    index.ingest(other_pdf, "Outside requested scope", "technical")
+    original_query = index.embedder.query
+    monkeypatch.setattr(
+        index.embedder,
+        "query",
+        lambda text: [0.6, 0.0, 0.8] if text == question else original_query(text),
+    )
+    verifier = FixedSelection(json.dumps({"answer_span": span}), field="answer_span")
+    run = ask(
+        index,
+        FixedSelection('{"selections":[1]}'),
+        question,
+        limit=5,
+        min_score=0.9,
+        document_ids=(document["document_id"],),
+        verifier=verifier,
+        fallback=True,
+    )
+    assert [item.text for item in run.retrieved] == [quote]
+    assert run.retrieved[0].score < 0.9
+    assert run.answer.reason == reason
+    if reason is None:
+        assert run.answer.citations[0].excerpt == quote
+    else:
+        assert run.answer.abstained and not run.answer.citations
+    if question.startswith("Quel oscilloscope"):
+        assert verifier.messages is None
+
+
+@pytest.mark.parametrize(
+    ("quote", "span", "reason"),
+    [
+        (
+            "Le pourcentage de couverture des tests backend est évalué avec Caliper.",
+            "Caliper",
+            "no_relevant_sources",
+        ),
+        ("Le pourcentage de couverture des tests backend est de 87 %.", "87 %", None),
+        (
+            "Le pourcentage de couverture des tests backend est de 87 %.",
+            "87",
+            "invalid_verification",
+        ),
+    ],
+)
+def test_fallback_requires_the_requested_unit(
+    index, tmp_path, monkeypatch, quote, span, reason
+):
+    question = "Quel pourcentage de couverture les tests backend ont-ils atteint ?"
+    pdf = write_pdf(tmp_path / "coverage.pdf", [quote])
+    index.ingest(pdf, "Synthetic fixture", "technical")
+    original_query = index.embedder.query
+    monkeypatch.setattr(
+        index.embedder,
+        "query",
+        lambda text: [0.6, 0.0, 0.8] if text == question else original_query(text),
+    )
+    selector = FixedSelection('{"selections":[1]}')
+    verifier = FixedSelection(json.dumps({"answer_span": span}), field="answer_span")
+    answer = ask(
+        index,
+        selector,
+        question,
+        limit=5,
+        min_score=0.9,
+        verifier=verifier,
+        fallback=True,
+    ).answer
+    assert answer.reason == reason
+    if reason is None:
+        assert answer.citations[0].excerpt == quote
+    else:
+        assert answer.abstained and not answer.citations
+    if reason == "no_relevant_sources":
+        assert selector.messages is None and verifier.messages is None
+
+
 def test_shortlist_deduplicates_and_preserves_provenance():
     sentence = "The blue bin stores reference boards."
     first = Evidence(
@@ -348,9 +490,19 @@ def test_shortlist_deduplicates_and_preserves_provenance():
         "technical",
         0.9,
     )
+    contents = Evidence(
+        "chunk4",
+        first.document_id,
+        first.document_name,
+        1,
+        "Reference board storage and blue bin . . . . . . 7",
+        "fixture",
+        "technical",
+        0.99,
+    )
     result = shortlist_sentences(
         "Which bin holds reference boards?",
-        [first, repeated, injected],
+        [first, repeated, injected, contents],
         TestEncoder(),
         2,
     )

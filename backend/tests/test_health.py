@@ -38,7 +38,18 @@ def test_openapi_contract() -> None:
 
     assert response.status_code == 200
     schema = response.json()
-    assert set(schema["paths"]) == {"/api/v1/health"}
+    assert set(schema["paths"]) == {
+        "/api/v1/health",
+        "/api/v1/models",
+        "/api/v1/inspections",
+        "/api/v1/inspections/{inspection_id}",
+        "/api/v1/inspections/{inspection_id}/files/{kind}",
+        "/api/v1/inspections/{inspection_id}/report",
+        "/api/v1/documents",
+        "/api/v1/documents/{document_id}",
+        "/api/v1/copilot/chat",
+        "/api/v1/analytics/summary",
+    }
     assert (
         schema["components"]["schemas"]["HealthResponse"]["properties"]["status"][
             "const"

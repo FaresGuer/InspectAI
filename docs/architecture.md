@@ -102,6 +102,11 @@ Business logic belongs in application services.
 Database operations belong in repositories.
 Request and response contracts use Pydantic schemas.
 
+M5 uses synchronous FastAPI handlers for database operations, inference, and
+document processing. The API owns a lazy, checksum-verified model instance and
+a cached document encoder. Separate admission limits serialize vision and
+embedded Qdrant operations in the local API process.
+
 ## 6. Frontend
 
 React and TypeScript provide:
@@ -137,6 +142,14 @@ Filesystem:
 - Anomaly visualizations
 - Model checkpoints
 - Experiment artifacts
+
+M5 records storage-relative paths in PostgreSQL and resolves file requests
+within managed storage. PostgreSQL controls which PDFs are visible to retrieval.
+New catalog entries become visible after indexing. Deletion hides an entry
+before removing vectors and the PDF, so a cleanup failure can be retried.
+Reports retain observations and citation snapshots independently of the
+document catalog. The initial PostgreSQL schema and Alembic setup are described
+in the [backend guide](backend.md).
 
 ## 8. Infrastructure
 

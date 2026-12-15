@@ -175,6 +175,8 @@ This endpoint reports API liveness, not model or database readiness.
 All application endpoints use the `/api/v1` prefix.
 
 The M0 quickstart uses the application settings at the top of `.env.example`.
+For database setup and the integrated API, follow the [M5 backend guide](docs/backend.md)
+and use the [PostgreSQL schema](backend/sql/inspectai_m5.sql).
 The [M4 RAG guide](docs/rag.md) covers the separate document CLI and local model
 setup.
 
@@ -214,6 +216,9 @@ evaluated on the official test split and recorded in local MLflow. The roadmap
 tracks the selected candidate and its measured limitations. M4 is complete.
 The standalone RAG CLI indexes PDFs and returns grounded excerpts or abstains.
 See the [RAG guide](docs/rag.md) for local setup and measured answer quality.
+M5 integrates the inspection and RAG workflows into the local FastAPI backend,
+with PostgreSQL persistence and an importable schema. See the
+[backend guide](docs/backend.md) for setup and API usage.
 
 ## Disclaimer
 

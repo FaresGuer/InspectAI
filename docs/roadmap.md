@@ -2,11 +2,11 @@
 
 ## Current milestone
 
-M4 — RAG and LLM
+M5 — Backend Integration
 
 M0 through M3 are complete. The three models were evaluated on the official
 pcb1 test split and tracked in local MLflow. PatchCore is the deployment
-candidate. M4 is complete. M5 awaits an explicit request.
+candidate. M4 is complete. M5 integrates these components in a versioned API.
 
 ## Project milestones
 
@@ -134,23 +134,26 @@ on the development set, which now has six correct answers and four abstentions.
 
 ### M5 — Backend Integration
 
-Status: Not started
+Status: Complete
 
-- [ ] Configure PostgreSQL.
-- [ ] Implement database models.
-- [ ] Configure Alembic migrations.
-- [ ] Implement inspection endpoints.
-- [ ] Implement document endpoints.
-- [ ] Implement copilot endpoints.
-- [ ] Implement analytics endpoints.
-- [ ] Integrate ML and RAG components.
-- [ ] Implement upload security.
-- [ ] Run API integration tests.
+- [x] Configure PostgreSQL.
+- [x] Implement database models.
+- [x] Configure Alembic migrations.
+- [x] Implement inspection endpoints.
+- [x] Implement document endpoints.
+- [x] Implement copilot endpoints.
+- [x] Implement analytics endpoints.
+- [x] Integrate ML and RAG components.
+- [x] Implement upload security.
+- [x] Run API integration tests.
 
 Acceptance criteria:
 
 The API supports the complete inspection and report
 generation workflow.
+
+The [backend guide](backend.md) covers the PostgreSQL setup and local workflow.
+The [schema export](../backend/sql/inspectai_m5.sql) can be applied in pgAdmin.
 
 ### M6 — Frontend
 
@@ -619,3 +622,49 @@ profile for M5 integration. The [evaluation report](rag.md#shortlist-and-verific
 records the remaining misses, timing and reproduction commands. The standard
 ask CLI was verified on a supported question and an unsupported question.
 All 162 tests passed, along with Ruff and the dependency check.
+
+### M5 backend integration on 2026-12-15
+
+- The SQL export imported into a fresh PostgreSQL 18.4 database through
+  `psql`. A separate fresh database was migrated with Alembic. Both passed
+  `alembic check` and the export recorded revision `20261215_m5`.
+- The API integration test used the SQL-imported database with real
+  PostgreSQL, PyMuPDF, and embedded Qdrant. It covered inspection creation,
+  persisted reports, scoped citations, duplicate PDF upload, retryable
+  deletion, analytics, and report generation when Ollama was unavailable.
+- The loopback launcher returned HTTP 200 for health and PostgreSQL-backed
+  analytics. Real PatchCore artifact `442f0a8bf132a51a` processed VisA pcb1
+  image `028.JPG` on CPU and saved its overlay and report. Its anomaly
+  distance was 2.088652 at the saved threshold of 1.994199.
+- The API indexed the 21-page Arduino GIGA R1 WiFi manual into 22 chunks
+  using the existing local embedder. The opt-in Ollama profile returned the
+  correct external flash capacity from page 11 and abstained on an
+  unsupported USB error-rate question. It reproduced the M4 radio-module
+  miss by citing page 1 without supplying the requested part number.
+- All 175 tests passed with the isolated PostgreSQL integration enabled.
+  Ruff lint and format checks and `pip check` passed. The working database
+  can be created in pgAdmin using the published SQL export.
+
+#### Copilot retrieval follow-up
+
+- Preserved the default 0.75 cutoff for dense retrieval. When a dense search
+  finds no passages, the API reranks a bounded set from the same document
+  scope and requires topic overlap and exact-span verification. The fallback
+  skips dotted contents entries and checks units for questions that
+  explicitly request percentages or milliseconds.
+- The indexed French report replay returned pytest with the page 31 citation
+  for three phrasings, including a question in English. It abstained on three
+  questions whose requested facts were absent from the report.
+- The same default API retrieval profile produced five correctly cited
+  answers among eight supported questions on the Arduino GIGA set and
+  abstained on all four unsupported questions. The recorded dense baseline
+  produced two correctly cited answers and four correct abstentions. Two
+  answerable questions received incorrect citations and one was rejected.
+- All 72 backend and RAG tests passed with the isolated PostgreSQL
+  integration enabled. Ruff lint and format checks passed.
+- The API also filters undotted contents rows by checking the stored PDF for
+  a contents heading followed by aligned page numbers. Tests covered English
+  and French headings, preservation of mixed-page prose and measurement rows,
+  and an API citation from the original page after filtering. The existing
+  indexed report still returned pytest on PDF page 31. All 74 backend and RAG
+  tests passed with PostgreSQL integration enabled. Ruff checks passed.

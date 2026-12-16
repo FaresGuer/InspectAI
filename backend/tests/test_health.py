@@ -49,6 +49,7 @@ def test_openapi_contract() -> None:
         "/api/v1/documents/{document_id}",
         "/api/v1/copilot/chat",
         "/api/v1/analytics/summary",
+        "/api/v1/analytics/activity",
     }
     assert (
         schema["components"]["schemas"]["HealthResponse"]["properties"]["status"][

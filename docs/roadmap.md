@@ -2,11 +2,12 @@
 
 ## Current milestone
 
-M5 — Backend Integration
+M6 — Frontend
 
 M0 through M3 are complete. The three models were evaluated on the official
 pcb1 test split and tracked in local MLflow. PatchCore is the deployment
-candidate. M4 is complete. M5 integrates these components in a versioned API.
+candidate. M4 and M5 are complete. M6 connects the inspection and document
+workflows to a verified local web interface.
 
 ## Project milestones
 
@@ -157,23 +158,25 @@ The [schema export](../backend/sql/inspectai_m5.sql) can be applied in pgAdmin.
 
 ### M6 — Frontend
 
-Status: Not started
+Status: Complete
 
-- [ ] Initialize React and TypeScript.
-- [ ] Build dashboard.
-- [ ] Build image inspection interface.
-- [ ] Implement heatmap visualization.
-- [ ] Build inspection history.
-- [ ] Build AI copilot interface.
-- [ ] Build knowledge base.
-- [ ] Build model performance page.
-- [ ] Integrate real backend endpoints.
-- [ ] Run end-to-end tests.
+- [x] Initialize React and TypeScript.
+- [x] Build dashboard.
+- [x] Build image inspection interface.
+- [x] Implement heatmap visualization.
+- [x] Build inspection history.
+- [x] Build AI copilot interface.
+- [x] Build knowledge base.
+- [x] Build model performance page.
+- [x] Integrate real backend endpoints.
+- [x] Run end-to-end tests.
 
 Acceptance criteria:
 
 The application supports complete user workflows
 through a functional web interface.
+
+See the [frontend guide](frontend.md) for local startup and verification.
 
 ### M7 — Deployment and Optimization
 
@@ -668,3 +671,17 @@ All 162 tests passed, along with Ruff and the dependency check.
   and an API citation from the original page after filtering. The existing
   indexed report still returned pytest on PDF page 31. All 74 backend and RAG
   tests passed with PostgreSQL integration enabled. Ruff checks passed.
+
+### M6 frontend verification on 2026-12-16
+
+- The Vite app connects all six pages to the local API. The dashboard uses
+  persisted inspection counts and UTC daily activity. The model page labels
+  the recorded M3 benchmark separately from active artifact metadata.
+- Browser tests exercised the inspection upload, real visualization files,
+  adjustable overlay and persisted report with PatchCore and PostgreSQL.
+  A generated demonstration PDF was indexed, queried with the local Ollama
+  model and removed through the interface. The citation expanded to its PDF
+  page and verbatim excerpt.
+- Five Vitest tests, five Playwright tests and 31 backend tests passed. Two
+  Playwright tests used the real local services and three used fixture API
+  responses. The production build, ESLint and Ruff checks passed.

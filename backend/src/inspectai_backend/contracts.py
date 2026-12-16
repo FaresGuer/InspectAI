@@ -1,6 +1,6 @@
 """Validated HTTP request and response types for the M5 API."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -129,3 +129,11 @@ class AnalyticsSummary(BaseModel):
     average_latency_ms: float | None
     total_reports: int
     total_documents: int
+
+
+class ActivityDay(BaseModel):
+    """Persisted inspection outcomes for a UTC calendar day."""
+
+    date: date
+    normal: int
+    anomalous: int

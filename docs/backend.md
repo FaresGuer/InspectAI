@@ -73,6 +73,7 @@ database, model artifacts, and Ollama.
    `unavailable`. Inspection detail returns the latest report.
 4. Use `GET /api/v1/inspections` for history and `GET /api/v1/analytics/summary`
    for observed counts, anomaly rate, and average model inference latency.
+   `GET /api/v1/analytics/activity` returns daily outcome counts in UTC.
    List endpoints support `limit` and `offset`. Analytics describes stored
    outcomes. The held-out evaluation measures model accuracy separately.
 

@@ -188,6 +188,9 @@ def test_postgres_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     doc_metadata = {"provenance": "Generated test PDF", "source_kind": "synthetic"}
     with TestClient(app) as client:
         before = client.get(f"{API}/analytics/summary").json()
+        before_activity = client.get(f"{API}/analytics/activity?days=7").json()
+        assert len(before_activity) == 7
+        assert client.get(f"{API}/analytics/activity?days=31").status_code == 422
         assert client.get(f"{API}/models").json()[0]["id"] == model.id
         response = client.post(
             f"{API}/inspections", files={"file": ("pcb.png", png(), "image/png")}
@@ -260,6 +263,10 @@ def test_postgres_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
         assert client.delete(doc_path).status_code == 204
         assert client.delete(doc_path).status_code == 404
         summary = client.get(f"{API}/analytics/summary").json()
+        activity = client.get(f"{API}/analytics/activity?days=7").json()
+        assert activity[-1]["date"] == before_activity[-1]["date"]
+        assert activity[-1]["anomalous"] == before_activity[-1]["anomalous"] + 1
+        assert activity[:-1] == before_activity[:-1]
         assert summary["total_inspections"] == before["total_inspections"] + 1
         assert summary["anomalous_inspections"] == before["anomalous_inspections"] + 1
         assert summary["total_reports"] == before["total_reports"] + 3

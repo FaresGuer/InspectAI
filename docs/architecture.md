@@ -119,6 +119,10 @@ React and TypeScript provide:
 - Model Performance
 
 The frontend communicates with the backend through REST APIs.
+The local Vite server proxies API requests and inspection image URLs to
+FastAPI. The dashboard reads aggregate outcomes and UTC daily activity from
+PostgreSQL. The inspection viewer combines the original image and saved
+heatmap in the browser so its opacity control uses the same stored evidence.
 
 ## 7. Persistence
 

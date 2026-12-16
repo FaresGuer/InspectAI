@@ -1,6 +1,7 @@
 """Typed versioned routes for inspection, documents, and copilot workflows."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from inspectai_backend import repositories, services
 from inspectai_backend.contracts import (
+    ActivityDay,
     AnalyticsSummary,
     ChatRequest,
     DocumentId,
@@ -172,3 +174,11 @@ def chat(request: ChatRequest, db: Database, work: Workflows) -> GroundedAnswer:
 def analytics(db: Database) -> AnalyticsSummary:
     """Summarize stored inspections, reports, and active documents."""
     return AnalyticsSummary.model_validate(repositories.analytics(db))
+
+
+@router.get("/analytics/activity", tags=["analytics"])
+def inspection_activity(
+    db: Database, days: Annotated[int, Query(ge=1, le=30)] = 7
+) -> list[ActivityDay]:
+    """Return daily inspection counts, including days without inspections."""
+    return repositories.inspection_activity(db, days, datetime.now(UTC).date())

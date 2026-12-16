@@ -177,6 +177,7 @@ All application endpoints use the `/api/v1` prefix.
 The M0 quickstart uses the application settings at the top of `.env.example`.
 For database setup and the integrated API, follow the [M5 backend guide](docs/backend.md)
 and use the [PostgreSQL schema](backend/sql/inspectai_m5.sql).
+For the web interface, follow the [M6 frontend guide](docs/frontend.md).
 The [M4 RAG guide](docs/rag.md) covers the separate document CLI and local model
 setup.
 
@@ -219,6 +220,9 @@ See the [RAG guide](docs/rag.md) for local setup and measured answer quality.
 M5 integrates the inspection and RAG workflows into the local FastAPI backend,
 with PostgreSQL persistence and an importable schema. See the
 [backend guide](docs/backend.md) for setup and API usage.
+M6 delivers the React web interface for inspections, reports, copilot,
+documents, dashboard analytics and model performance. See the
+[frontend guide](docs/frontend.md) for setup and browser verification.
 
 ## Disclaimer
 

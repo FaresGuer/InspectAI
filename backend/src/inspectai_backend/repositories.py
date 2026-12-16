@@ -1,13 +1,13 @@
 """SQLAlchemy queries for API workflows."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from inspectai_backend.contracts import ModelInfo
+from inspectai_backend.contracts import ActivityDay, ModelInfo
 from inspectai_backend.database import Document, Inspection, ModelVersion, Report
 from inspectai_rag.contracts import SourceKind
 
@@ -94,3 +94,29 @@ def analytics(db: Session) -> dict:
             select(func.count(Document.id)).where(Document.deleted_at.is_(None))
         ),
     }
+
+
+def inspection_activity(db: Session, days: int, today: date) -> list[ActivityDay]:
+    """Count outcomes in every day of a bounded UTC calendar window."""
+    start = today - timedelta(days=days - 1)
+    day_column = cast(func.timezone("UTC", Inspection.created_at), Date)
+    rows = db.execute(
+        select(
+            day_column,
+            func.count(),
+            func.count().filter(Inspection.classification == "anomalous"),
+        )
+        .where(
+            Inspection.created_at >= datetime.combine(start, time.min, UTC),
+            Inspection.created_at
+            < datetime.combine(today + timedelta(days=1), time.min, UTC),
+        )
+        .group_by(day_column)
+    )
+    counts = {day: (total - anomalous, anomalous) for day, total, anomalous in rows}
+    activity = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        normal, anomalous = counts.get(day, (0, 0))
+        activity.append(ActivityDay(date=day, normal=normal, anomalous=anomalous))
+    return activity

@@ -1,0 +1,93 @@
+export type SourceKind = 'technical' | 'synthetic'
+export type View = 'image' | 'overlay' | 'heatmap' | 'mask'
+
+export interface Inspection {
+  id: string
+  model_id: string
+  image_name: string
+  classification: 'normal' | 'anomalous'
+  anomaly_score: number
+  image_threshold: number
+  pixel_threshold: number
+  score_semantics: string
+  latency_ms: number
+  width: number
+  height: number
+  above_threshold_pixels: number
+  created_at: string
+  files: Record<View, string>
+}
+
+export interface InspectionDetail extends Inspection {
+  latest_report: Report | null
+}
+
+export interface Citation {
+  chunk_id: string
+  document_id: string
+  document_name: string
+  page: number
+  excerpt: string
+  provenance: string
+  source_kind: SourceKind
+}
+
+export interface Report {
+  id: string
+  inspection_id: string
+  evidence_status: 'inspection_only' | 'grounded' | 'abstained' | 'unavailable'
+  observation: string
+  question: string | null
+  answer: string | null
+  citations: Citation[]
+  created_at: string
+}
+
+export interface DocumentRecord {
+  id: string
+  name: string
+  provenance: string
+  source_kind: SourceKind
+  chunk_count: number
+  created_at: string
+}
+
+export interface ChatRequest {
+  question: string
+  inspection_id?: string
+  document_ids?: string[]
+  source_kind: SourceKind
+}
+
+export interface ChatAnswer {
+  answer: string
+  abstained: boolean
+  reason: string | null
+  observations: string[]
+  citations: Citation[]
+}
+
+export interface Summary {
+  total_inspections: number
+  normal_inspections: number
+  anomalous_inspections: number
+  anomaly_rate: number | null
+  average_latency_ms: number | null
+  total_reports: number
+  total_documents: number
+}
+
+export interface ActivityDay {
+  date: string
+  normal: number
+  anomalous: number
+}
+
+export interface Model {
+  id: string
+  algorithm: string
+  checkpoint_sha256: string
+  image_threshold: number
+  pixel_threshold: number
+  score_semantics: string
+}

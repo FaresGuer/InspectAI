@@ -1,5 +1,89 @@
 # M2: feature baseline and PatchCore
 
+See [automatic PCB selection](boards.md) to combine the lighting-normalized
+PCB1 model with the separately calibrated PCB2, PCB3 and PCB4 models.
+
+## Lighting-normalized pcb1 PatchCore
+
+The `pcb1-v2` profile uses the v1 board geometry below. After alignment it
+computes each RGB channel's mean and standard deviation on the board face
+alone. It subtracts that mean, multiplies by `50 / max(std, 16)`, adds 145
+and clips to the 8-bit range. The connector receives the same correction.
+The exterior is then reset to neutral gray. This reduces global light and
+color differences. It can also attenuate board-wide discoloration. Glare,
+lost detail and shadows remain possible causes of false alarms. The initial
+blue-board detector still needs a usable exposure.
+
+Fitting adds one simulated camera view of each normal training image before
+registration. The simulation uses area downsampling (0.34–0.90 scale),
+gamma (0.85–1.25), contrast (0.88–1.12), exposure (0.65–1.05), per-channel
+gain (0.94–1.06) and JPEG quality 68–96. The random stream for each image
+uses the configured seed and the first 64 bits of its file digest. The
+recipe is saved in model metadata. Only the original 181 validation images
+set thresholds. Test photos, masks and user uploads are excluded from fitting
+and calibration. The original images on disk stay unchanged.
+
+Use the same ML dependencies as v1. To repeat the fit and checks in PowerShell
+from the repository root, use a fresh output directory. The paired comparison
+also requires the original aligned v1 model.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+$dataArgs = @('--root','data/raw/VisA','--manifest','artifacts/m1/pcb1_manifest.json','--device','auto')
+$run = "artifacts/pcb1-aligned/repeat-v2-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+& $py -m inspectai_ml.model_cli fit @dataArgs --algorithm patchcore --weights artifacts/m2/dependencies/resnet18-f37072fd.pth --preprocessing pcb1-v2 --output "$run/model"
+& $py -m inspectai_ml.model_cli evaluate @dataArgs --model "$run/model" --tracking-root "$run/mlflow" --output "$run/eval"
+& $py scripts/check_pcb1_camera.py @dataArgs --baseline artifacts/pcb1-aligned/v1 --candidate "$run/model" --output "$run/camera.json"
+```
+
+Append `--photo path/to/photo.jpg` once per optional unlabeled image. The
+report stores their scores by digest separately from labeled performance.
+The original experiment used `ML_ARTIFACT_DIR=./artifacts/pcb1-aligned/v2`.
+Set this variable to the fitted directory and restart the API to change
+versions. See [camera checks and limitations](evaluation.md#camera-variation-follow-up).
+
+## Aligned pcb1 PatchCore
+
+The follow-up profile `pcb1-v1` uses the existing M1 manifest, ResNet-18
+weights and OpenCV from the ML lock. No new downloads or labels are needed.
+Use a clear front view of one blue VisA pcb1 module with its entire connector
+visible. Avoid blue backgrounds, heavy glare, occlusion and steep angles.
+
+OpenCV segments blue solder mask in HSV, closes gaps and fits a quadrilateral
+to the outline. A rotated rectangle can recover an obscured corner. Checks on
+geometry, the transducer positions and the central component resolve orientation.
+The perspective transform places the four pins at the bottom of a 256 × 256
+frame. Threefold supersampling followed by area resizing reduces mesh aliasing.
+The exterior is neutral gray. A per-row color comparison suppresses similar
+background pixels inside the header window. That window includes the space
+between pins to retain evidence of bent or missing pins. Visible texture
+there can still affect scores. Small features outside the estimated outline
+may be missed. A photo that fails registration receives no classification.
+
+The memory bank and nearest-neighbor scoring use 800 of 1,024 patch centres
+per image. The 0.001 coreset retained 578 vectors. The inverse projection
+restores scores to source coordinates and zeroes the exterior before pixel
+calibration and thresholding. The heatmap and overlay preserve the original
+scene outside the footprint. Local exports include the footprint in `region.png`.
+
+After the dependency setup below, run from the repository root with fresh
+output directories. The original full-image model remains usable.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+$dataArgs = @('--root','data/raw/VisA','--manifest','artifacts/m1/pcb1_manifest.json','--device','auto')
+$run = "artifacts/pcb1-aligned/repeat-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+& $py -m inspectai_ml.model_cli fit @dataArgs --algorithm patchcore --weights artifacts/m2/dependencies/resnet18-f37072fd.pth --preprocessing pcb1-v1 --output "$run/model"
+& $py -m inspectai_ml.model_cli evaluate @dataArgs --model "$run/model" --tracking-root "$run/mlflow" --output "$run/eval"
+& $py scripts/check_pcb1_background.py @dataArgs --baseline artifacts/m2/patchcore-v1 --aligned "$run/model" --output "$run/background.json"
+& $py -m inspectai_ml.model_cli predict --model "$run/model" --image data/raw/VisA/pcb1/Data/Images/Normal/0000.JPG --output "$run/example"
+```
+
+The recorded model is in `artifacts/pcb1-aligned/v1`. Set `ML_ARTIFACT_DIR`
+to the chosen model directory in the root `.env` and restart the API.
+For a reproduction run use the actual path printed by the fit command.
+See [measured results](evaluation.md#aligned-patchcore-follow-up).
+
 ## Current status and acceptance
 
 M2 completed on 2026-12-13. The feature-distance baseline and Anomalib PatchCore

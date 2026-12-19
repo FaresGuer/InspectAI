@@ -1,4 +1,4 @@
-"""Compare frozen artifacts on the official VisA pcb1 split."""
+"""Compare frozen artifacts on an official VisA PCB split."""
 
 import hashlib
 import platform
@@ -21,7 +21,7 @@ def checked_mask(root: Path, sample: dict) -> np.ndarray:
     shape = (sample["height"], sample["width"])
     if sample["label"] == "normal":
         return np.zeros(shape, dtype=bool)
-    path = safe_path(root, sample["mask"])
+    path = safe_path(root, sample["mask"], sample["image"].split("/")[0])
     if hashlib.sha256(path.read_bytes()).hexdigest() != sample["mask_sha256"]:
         raise ValueError(f"Source mask changed since M1: {sample['mask']}")
     mask = _read_image(path, mask=True) > 0
@@ -108,6 +108,7 @@ def evaluate(
         "schema_version": 1,
         "model_id": metadata["model_id"],
         "algorithm": metadata["algorithm"],
+        "category": manifest["category"],
         "dataset_fingerprint": manifest["fingerprint_sha256"],
         "sample_count": len(samples),
         "image_threshold": metadata["image_calibration"]["threshold"],

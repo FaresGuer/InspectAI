@@ -9,14 +9,14 @@
    [inspectai_m5.sql](../backend/sql/inspectai_m5.sql) and choose **Execute script**.
 3. Refresh **Schemas → public → Tables**. Expect `model_versions`,
    `inspections`, `reports`, `documents`, and `alembic_version`. This query
-   should return `20261215_m5`.
+   should return `20261219_board`.
 
    ```sql
    SELECT version_num FROM alembic_version;
    ```
 
 The script applies the schema in a single transaction to the selected database.
-It includes the initial Alembic revision record, so future migrations can run
+It includes the current Alembic revision record, so future migrations can run
 from that revision. Apply the script once to a fresh schema. If you prefer
 Alembic for initial setup, configure the connection first and run
 `python -m alembic -c backend/alembic.ini upgrade head` in place of the SQL
@@ -47,6 +47,10 @@ POSTGRES_USER=inspectai
 POSTGRES_PASSWORD='your-local-role-password'
 ```
 
+For an existing M5 database, leave the original SQL import in place and run
+`python -m alembic -c backend/alembic.ini upgrade head` once in the project
+environment. Revision `20261219_board` adds nullable `inspections.board_category`.
+Historical scans retain their IDs and thresholds with an unassigned view.
 Check the configured migration revision and start the API.
 
 ```powershell
@@ -61,11 +65,25 @@ database, model artifacts, and Ollama.
 ## Inspect and generate a report
 
 1. Prepare the [M2 dependencies and saved calibrated artifact](models.md).
-   The API defaults to `ML_ARTIFACT_DIR=./artifacts/m2/patchcore-v1`. Configure
+   The API defaults to `ML_ARTIFACT_DIR=./artifacts/m2/patchcore-v1`. After
+   [fitting the aligned profile](models.md#aligned-pcb1-patchcore), set
+   `ML_ARTIFACT_DIR=./artifacts/pcb1-aligned/v1` and restart the API.
+   Check `GET /api/v1/models` for the loaded model ID. Configure
    `ML_DEVICE=cpu` to force CPU execution.
+   For the [lighting-normalized profile](models.md#lighting-normalized-pcb1-patchcore)
+   use `ML_ARTIFACT_DIR=./artifacts/pcb1-aligned/v2` after fitting it.
+   To enable [automatic board selection](boards.md), also set
+   `ML_BOARD_MODELS_DIR=./artifacts/boards`. The models endpoint lists all
+   four profiles. An incomplete configured set returns HTTP 503.
 2. Send a JPEG or PNG as multipart field `file` to `POST /api/v1/inspections`.
    The result includes the model ID, decision thresholds, distance score,
    classification, and links to the source image, overlay, heatmap, and mask.
+   The `board_category` field records the selected model's view. In automatic
+   mode HTTP 422 `unsupported_board` means zero or multiple matches. The
+   service discards that upload. With one aligned profile, HTTP 422 and
+   `board_not_found` request a new
+   photo. Show the entire face of one blue pcb1 module and its connector on a
+   contrasting surface. Failed registration creates no inspection record.
 3. Call `POST /api/v1/inspections/{id}/report` with an empty body or `{}`
    to save the measured inspection observation. Include a `question` and an
    optional `source_kind` to attach a document-grounded answer. Reports persist

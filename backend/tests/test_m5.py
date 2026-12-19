@@ -52,6 +52,33 @@ def test_upload_validation(filename, contents, mime, status, code, tmp_path) -> 
     assert list(storage.rglob("*.png")) == []
 
 
+@pytest.mark.parametrize("multi", [False, True])
+def test_failed_board_alignment_requests_retake(
+    monkeypatch, tmp_path: Path, multi: bool
+) -> None:
+    pytest.importorskip("torch")
+    from inspectai_ml.model_config import BoardNotFound
+
+    class Unregistered:
+        def predict(self, path: Path) -> None:
+            raise BoardNotFound("No board")
+
+    app = create_app(
+        Settings(upload_dir=tmp_path, ml_board_models_dir=tmp_path if multi else None)
+    )
+    vision = app.state.workflows.vision
+    monkeypatch.setattr(vision, "models", lambda: [])
+    monkeypatch.setattr(vision, "router" if multi else "engine", Unregistered)
+    with TestClient(app) as client:
+        response = client.post(
+            f"{API}/inspections", files={"file": ("blank.png", png(), "image/png")}
+        )
+    assert response.status_code == 422
+    expected = "unsupported_board" if multi else "board_not_found"
+    assert response.json()["detail"]["code"] == expected
+    assert list(tmp_path.rglob("*.png")) == []
+
+
 def test_large_json_body(tmp_path: Path) -> None:
     with TestClient(create_app(Settings(upload_dir=tmp_path))) as client:
         response = client.post(f"{API}/copilot/chat", json={"question": "x" * 65_536})
@@ -125,6 +152,7 @@ def test_postgres_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
 
     settings = Settings(
         upload_dir=tmp_path / "uploads",
+        ml_board_models_dir=None,
         api_qdrant_path=tmp_path / "qdrant",
     )
     assert settings.postgres_db.endswith("_test")
@@ -133,6 +161,7 @@ def test_postgres_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     services = app.state.workflows
     model = ModelInfo(
         id="api-integration-model",
+        board_category="pcb3",
         algorithm="patchcore",
         checkpoint_sha256="a" * 64,
         image_threshold=0.5,
@@ -197,6 +226,7 @@ def test_postgres_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
         )
         assert response.status_code == 201, response.text
         inspection = response.json()
+        assert inspection["board_category"] == "pcb3"
         path = f"{API}/inspections/{inspection['id']}"
         assert client.get(inspection["files"]["overlay"]).content == png()
         assert client.get(f"{API}/inspections?limit=1").json() == [inspection]
@@ -271,3 +301,66 @@ def test_postgres_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
         assert summary["anomalous_inspections"] == before["anomalous_inspections"] + 1
         assert summary["total_reports"] == before["total_reports"] + 3
         assert summary["total_documents"] == before["total_documents"]
+
+
+@pytest.mark.skipif(
+    os.environ.get("INSPECTAI_TEST_POSTGRES") != "1"
+    or os.environ.get("INSPECTAI_TEST_BOARDS") != "1",
+    reason="requires isolated PostgreSQL and four fitted local VisA artifacts",
+)
+def test_board_uploads_cpu(tmp_path: Path, pytestconfig: pytest.Config) -> None:
+    """Exercise automatic selection, saved evidence and rejection on CPU."""
+    from inspectai_ml.dataset import CATEGORIES
+    from inspectai_ml.model_data import checked_image, partition, read_manifest
+
+    root = pytestconfig.rootpath
+    boards = root / "artifacts/boards"
+    settings = Settings(
+        upload_dir=tmp_path,
+        ml_artifact_dir=root / "artifacts/pcb1-aligned/v2",
+        ml_board_models_dir=boards,
+        ml_device="cpu",
+    )
+    assert settings.postgres_db.endswith("_test")
+    assert settings.postgres_host in {"127.0.0.1", "localhost", "::1"}
+    with TestClient(create_app(settings)) as client:
+        response = client.get(f"{API}/models")
+        assert response.status_code == 200, response.text
+        ids = {row["board_category"]: row["id"] for row in response.json()}
+        assert set(ids) == set(CATEGORIES)
+        assert len(set(ids.values())) == len(CATEGORIES)
+        summary = f"{API}/analytics/summary"
+        before = client.get(summary).json()["total_inspections"]
+        response = client.post(
+            f"{API}/inspections",
+            files={"file": ("blank.png", png((512, 512)), "image/png")},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "unsupported_board"
+        assert not list(tmp_path.rglob("*.png"))
+        assert client.get(summary).json()["total_inspections"] == before
+        for category in CATEGORIES:
+            primary = category == "pcb1"
+            manifest = read_manifest(
+                root / "artifacts/m1/pcb1_manifest.json"
+                if primary
+                else boards / f"{category}.json"
+            )
+            dataset = root / ("data/raw/VisA" if primary else "data/raw/VisA-extra")
+            sample = partition(manifest, "test")[0]
+            source = checked_image(dataset, sample).read_bytes()
+            response = client.post(
+                f"{API}/inspections",
+                files={"file": ("unknown.jpg", source, "image/jpeg")},
+            )
+            assert response.status_code == 201, response.text
+            record = response.json()
+            assert record["model_id"] == ids[category]
+            assert record["board_category"] == category
+            detail = client.get(f"{API}/inspections/{record['id']}").json()
+            assert detail["board_category"] == category
+            assert client.get(f"{API}/inspections?limit=1").json() == [record]
+            for url in record["files"].values():
+                with Image.open(BytesIO(client.get(url).content)) as image:
+                    assert image.size == (sample["width"], sample["height"])
+        assert client.get(summary).json()["total_inspections"] == before + 4

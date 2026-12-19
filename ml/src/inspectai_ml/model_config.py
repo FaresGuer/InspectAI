@@ -5,6 +5,12 @@ import json
 import math
 from dataclasses import dataclass
 
+PREPROCESSING = ("full", "pcb1-v1", "pcb1-v2", "pcb2-v1", "pcb3-v1", "pcb4-v1")
+
+
+class BoardNotFound(ValueError):
+    """The photo could not be registered to a supported inspection frame."""
+
 
 @dataclass(frozen=True)
 class ModelConfig:
@@ -18,8 +24,15 @@ class ModelConfig:
     batch_size: int = 8
     cpu_threads: int = 4
     alpha: float = 0.05
+    preprocessing: str = "full"
 
     def __post_init__(self) -> None:
+        if self.preprocessing not in PREPROCESSING:
+            raise ValueError("Unsupported preprocessing profile")
+        if self.preprocessing != "full" and (
+            self.algorithm != "patchcore" or self.image_size != 256
+        ):
+            raise ValueError(f"{self.preprocessing} requires PatchCore at 256 x 256")
         if self.algorithm not in {"feature_distance", "patchcore", "efficient_ad"}:
             raise ValueError(
                 "Algorithm must be feature_distance, patchcore or efficient_ad"
@@ -49,6 +62,11 @@ class ModelConfig:
         if not math.isfinite(self.alpha) or not 0 < self.alpha < 1:
             raise ValueError("Alpha must be in (0, 1)")
 
+    @property
+    def uses_reference(self) -> bool:
+        """Whether the checkpoint must carry a geometric reference."""
+        return self.preprocessing in ("pcb2-v1", "pcb3-v1", "pcb4-v1")
+
     def transform_metadata(self) -> dict:
         """Describe exact transforms shared by training, calibration and inference."""
         metadata = {
@@ -64,6 +82,26 @@ class ModelConfig:
             "output_map_resize": "bilinear; align_corners=False; source dimensions",
             "score_semantics": "feature distance, not a probability",
         }
+        if self.uses_reference:
+            metadata.update(
+                resize=f"{self.preprocessing} ORB similarity transform, 3x area resize",
+                region="reference board and connector windows, neutral gray surround",
+                output_map_resize="inverse projection, masked to source footprint",
+                lighting="face RGB standardization, mean 145, std 50, std floor 16",
+                score_semantics="Lighting-normalized PCB distance, not a probability",
+            )
+        elif self.preprocessing != "full":
+            metadata.update(
+                resize="pcb1-v1 perspective alignment, 3x supersampling, area resize",
+                region="board face and four-pin header, neutral gray surround",
+                output_map_resize="inverse perspective, masked to source footprint",
+                score_semantics="PCB region feature distance, not a probability",
+            )
+        if self.preprocessing == "pcb1-v2":
+            metadata.update(
+                lighting="face RGB standardization, mean 145, std 50, std floor 16",
+                score_semantics="Lighting-normalized PCB distance, not a probability",
+            )
         if self.algorithm == "efficient_ad":
             metadata["imagenet_normalization"] = "internal to Anomalib"
             metadata["score_semantics"] = "scaled squared feature discrepancy"

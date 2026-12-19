@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
@@ -12,6 +13,9 @@ import torch
 from torch.nn import functional as F
 
 from inspectai_ml.model_config import ModelConfig
+
+if TYPE_CHECKING:
+    from inspectai_ml.layout import Reference
 
 
 @contextmanager
@@ -74,6 +78,21 @@ class FeatureModel:
         ).to(self.device)
         self.model.requires_grad_(False)
         self.model.eval()
+        self._board_patches: torch.Tensor | None = None
+        self.reference: Reference | None = None
+        if config.preprocessing != "full":
+            from inspectai_ml.board import board_region
+
+            # ResNet-18 layer2 has stride eight. Keep only patch centres on
+            # the board or header, for both the memory bank and query.
+            if config.uses_reference:
+                from inspectai_ml.layout import footprint
+
+                region = footprint(config.preprocessing)
+            else:
+                region = board_region()
+            grid = torch.from_numpy(region[::8, ::8]).to(self.device)
+            self._board_patches = grid.bool()
         self.prototype: torch.Tensor | None = None
         self._feature_sum: torch.Tensor | None = None
         self._images_seen = 0
@@ -122,7 +141,9 @@ class FeatureModel:
         if self._fitted:
             raise ValueError("A fitted model cannot accept additional training data")
         normalized = self._normalized(batch)
-        if self.config.algorithm == "patchcore":
+        if self._board_patches is not None:
+            self.model.embedding_store.append(self._board_embedding(normalized))
+        elif self.config.algorithm == "patchcore":
             self.model.train()
             self.model(normalized)
         else:
@@ -136,6 +157,30 @@ class FeatureModel:
                 total if self._feature_sum is None else self._feature_sum + total
             )
         self._images_seen += len(batch)
+
+    def _board_embedding(self, normalized: torch.Tensor) -> torch.Tensor:
+        features = self.model.feature_extractor(normalized)
+        pooled = {
+            key: self.model.feature_pooler(value) for key, value in features.items()
+        }
+        embedding = self.model.generate_embedding(pooled)
+        return embedding.permute(0, 2, 3, 1)[:, self._board_patches].flatten(0, 1)
+
+    def _predict_board(
+        self, normalized: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        assert self._board_patches is not None
+        batch = len(normalized)
+        embedding = self._board_embedding(normalized)
+        distances, indices = self.model.nearest_neighbors(embedding, n_neighbors=1)
+        scores = distances.reshape(batch, -1)
+        image = self.model.compute_anomaly_score(
+            scores, indices.reshape(batch, -1), embedding
+        )
+        grid = scores.new_zeros((batch, *self._board_patches.shape))
+        grid[:, self._board_patches] = scores
+        maps = self.model.anomaly_map_generator(grid[:, None], normalized.shape[-2:])
+        return image, maps
 
     @torch.inference_mode()
     def finish_fit(self) -> None:
@@ -173,6 +218,8 @@ class FeatureModel:
         if not self._fitted:
             raise ValueError("Model is not fitted")
         normalized = self._normalized(batch)
+        if self._board_patches is not None:
+            return self._predict_board(normalized)
         if self.config.algorithm == "patchcore":
             output = self.model(normalized)
             return output.pred_score, output.anomaly_map
@@ -203,11 +250,18 @@ class FeatureModel:
         }
         return {
             "model": state,
+            **({"reference": self.reference.state()} if self.reference else {}),
             "prototype": None if self.prototype is None else self.prototype.cpu(),
         }
 
     def restore(self, checkpoint: dict) -> None:
         """Restore tensor state without downloading pretrained weights."""
+        if self.config.uses_reference:
+            from inspectai_ml.layout import Reference
+
+            self.reference = Reference.restore(
+                self.config.preprocessing, checkpoint["reference"]
+            )
         self.model.load_state_dict(checkpoint["model"], strict=True)
         prototype = checkpoint["prototype"]
         self.prototype = None if prototype is None else prototype.to(self.device)

@@ -56,10 +56,10 @@ class Workflows:
         self.rag = RagRuntime(settings)
 
     def models(self) -> list[ModelInfo]:
-        """Return the active model after verifying its artifact."""
+        """Return all active models after verifying their artifacts."""
         with available(self.vision.lock, "Inspection model"):
             try:
-                return [self.vision.model()]
+                return self.vision.models()
             except DEPENDENCY_ERRORS as error:
                 raise self._unavailable("model") from error
 
@@ -76,13 +76,15 @@ class Workflows:
                 validate_image(path, self.settings.max_image_pixels)
                 output = directory / "prediction"
                 try:
-                    model = self.vision.model()
+                    models = {m.id: m for m in self.vision.models()}
                     result = self.vision.predict(path, output)
+                    model = models[result["model_id"]]
                 except DEPENDENCY_ERRORS as error:
                     raise self._unavailable("model") from error
                 repositories.register_model(db, model)
                 row = Inspection(
                     id=inspection_id,
+                    board_category=model.board_category,
                     image_name=path.name,
                     image_path=self._relative(path),
                     artifact_path=self._relative(output),

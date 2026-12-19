@@ -264,6 +264,36 @@ the original M0-only initial-task text is retained as historical specification.
 
 See [M2 models](models.md) for configuration, setup, commands and current evidence.
 
+### PCB registration follow-up — 2026-12-19
+
+The versioned `pcb1-v1` PatchCore profile registers the blue module in OpenCV.
+Training, calibration and inference use the same input transform. Only patch
+centres on the face or connector window participate in the memory bank and
+image score. The inverse projection restores the map before calibration or
+display. The profile is part of the model configuration and identity.
+Existing artifacts without the field retain full-image preprocessing.
+The API requests a retake when alignment fails. Scoring a raw photo with a
+bank calibrated on aligned photos would invalidate the thresholds.
+
+The `pcb1-v2` profile shares the same geometry and adds per-channel lighting
+normalization derived from the face of each board. Only the fit path adds
+simulated camera views. Calibration and inference share the deterministic
+transform and source-space projection. Each profile has its own
+memory bank, identity and thresholds. The frozen ResNet-18 weights are shared
+across both experiments. See [camera checks](evaluation.md#camera-variation-follow-up).
+
+### Automatic PCB selection — 2026-12-20
+
+The optional [four-view configuration](boards.md) loads four independent
+PatchCore artifacts in the existing API process. The router decodes once,
+checks PCB1 geometry and shares one set of ORB features across PCB2–4
+registrations. The selected engine reuses the registered input. Exactly one
+view must match before any anomaly score is computed. Comparing raw distances
+between models would mix different calibrations. A missing or invalid artifact
+fails the configured set. Leaving the additional directory unset preserves
+single-model operation. The service records the selected category on the
+inspection alongside its model ID and thresholds.
+
 ### M3 offline evaluation and tracking — 2026-12-13
 
 The offline evaluator loads the same model artifacts through the inference

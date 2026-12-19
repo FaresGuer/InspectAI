@@ -4,7 +4,10 @@
 
 Use the original Amazon Science [VisA release](https://github.com/amazon-science/spot-diff),
 `VisA_20220922.tar`. The official archive is 1,929,840,640 bytes, approximately
-1.80 GiB. Only pcb1 files are extracted. No model weights are required.
+1.80 GiB. The default command extracts only pcb1. No model weights are required.
+The [additional PCB views](boards.md) use the same archive, separate pinned
+subsets of the official CSV, a separate extraction root and one manifest per
+view. Keep the CSV files in LF format to preserve their checksums.
 
 Dataset attribution: Yang Zou, Jongheon Jeong, Latha Pemula, Dongqing Zhang and
 Onkar Dabeer, *SPot-the-Difference Self-Supervised Pre-training for Anomaly

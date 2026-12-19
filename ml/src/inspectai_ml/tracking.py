@@ -13,7 +13,7 @@ def log_evaluation(tracking_root: Path, model: Path, output: Path, report: dict)
     root = tracking_root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     client = MlflowClient(tracking_uri=f"sqlite:///{(root / 'tracking.db').as_posix()}")
-    name = "InspectAI VisA pcb1 M3"
+    name = f"InspectAI VisA {report.get('category', 'pcb1')} M3"
     experiment = client.get_experiment_by_name(name)
     experiment_id = (
         experiment.experiment_id

@@ -9,11 +9,11 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image
-from torch.nn import functional as F
 
+from inspectai_ml.dataset import CATEGORIES
 from inspectai_ml.feature_models import FeatureModel
 from inspectai_ml.model_config import ModelConfig, model_identity
-from inspectai_ml.preprocessing import preprocess
+from inspectai_ml.model_input import ModelInput, prepare_input
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class Prediction:
     mask: np.ndarray
     latency_ms: float
     score_semantics: str = "feature distance, not a probability"
+    region: np.ndarray | None = None
 
     def summary(self) -> dict:
         """Return JSON-compatible evidence without large arrays or diagnostic claims."""
@@ -61,6 +62,12 @@ class InferenceEngine:
         if digest != metadata["checkpoint_sha256"]:
             raise ValueError("Model checkpoint checksum mismatch")
         config = ModelConfig(**metadata["config"])
+        category = metadata.get("category", "pcb1")
+        if category not in CATEGORIES or (
+            config.preprocessing != "full"
+            and config.preprocessing.split("-")[0] != category
+        ):
+            raise ValueError("Model category and preprocessing profile disagree")
         if model_identity(metadata) != metadata["model_id"]:
             raise ValueError("Model configuration or calibration identity mismatch")
         if config.algorithm != metadata["algorithm"]:
@@ -96,19 +103,18 @@ class InferenceEngine:
         if self.model.device.type == "cuda":
             torch.cuda.synchronize()
         started = time.perf_counter()
-        pixels, _ = preprocess(
-            image_path,
-            size=(self.model.config.image_size, self.model.config.image_size),
+        prepared = prepare_input(
+            image_path, self.model.config, getattr(self.model, "reference", None)
         )
-        with Image.open(image_path) as source:
-            width, height = source.size
+        return self.predict_prepared(prepared, started)
+
+    @torch.inference_mode()
+    def predict_prepared(self, prepared: ModelInput, started: float) -> Prediction:
+        """Score a registered input, including any automatic identification time."""
         score_tensor, maps = self.model.predict_raw(
-            torch.from_numpy(pixels).unsqueeze(0)
+            torch.from_numpy(prepared.pixels).unsqueeze(0)
         )
-        restored = F.interpolate(
-            maps, size=(height, width), mode="bilinear", align_corners=False
-        )
-        anomaly_map = restored[0, 0].cpu().numpy().astype(np.float32)
+        anomaly_map, region = prepared.restore(maps)
         score = float(score_tensor[0].item())
         if (
             not np.isfinite(score)
@@ -128,6 +134,7 @@ class InferenceEngine:
             classification="anomalous" if score > image_threshold else "normal",
             anomaly_map=anomaly_map,
             mask=mask,
+            region=region,
             latency_ms=(time.perf_counter() - started) * 1000,
             score_semantics=self.metadata["transforms"]["score_semantics"],
         )
@@ -153,6 +160,11 @@ def save_prediction(prediction: Prediction, image_path: Path, output: Path) -> d
     )
     with Image.open(image_path) as source:
         original = np.array(source.convert("RGB"))
+    if prediction.region is not None:
+        heatmap[~prediction.region] = original[~prediction.region]
+        Image.fromarray(prediction.region.astype(np.uint8) * 255).save(
+            output / "region.png"
+        )
     overlay = cv2.addWeighted(original, 0.55, heatmap, 0.45, 0)
     np.save(output / "anomaly_map.npy", prediction.anomaly_map, allow_pickle=False)
     Image.fromarray(prediction.mask.astype(np.uint8) * 255).save(output / "mask.png")

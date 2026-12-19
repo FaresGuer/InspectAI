@@ -16,6 +16,7 @@ Question = Annotated[
 ]
 DocumentId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Classification = Literal["normal", "anomalous"]
+BoardCategory = Literal["pcb1", "pcb2", "pcb3", "pcb4"]
 EvidenceStatus = Literal["inspection_only", "grounded", "abstained", "unavailable"]
 InspectionFile = Literal["image", "overlay", "heatmap", "mask"]
 
@@ -24,6 +25,7 @@ class ModelInfo(BaseModel):
     """The configured calibrated inference artifact."""
 
     id: str
+    board_category: BoardCategory | None = None
     algorithm: str
     checkpoint_sha256: str
     image_threshold: float
@@ -38,6 +40,7 @@ class InspectionResult(BaseModel):
 
     id: UUID
     model_id: str
+    board_category: BoardCategory | None = None
     image_name: str
     classification: Classification
     anomaly_score: float

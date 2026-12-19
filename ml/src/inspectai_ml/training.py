@@ -12,31 +12,32 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
-from torch.nn import functional as F
 
 from inspectai_ml.calibration import calibrate_threshold
 from inspectai_ml.feature_models import FeatureModel
 from inspectai_ml.model_config import ModelConfig, model_identity
 from inspectai_ml.model_data import checked_image, partition, read_manifest
-from inspectai_ml.preprocessing import preprocess
+from inspectai_ml.model_input import ModelInput, prepare_input
 
 if TYPE_CHECKING:
     from inspectai_ml.efficient_ad import EfficientAdScorer
+    from inspectai_ml.layout import Reference
 
 
 def image_batches(
-    root: Path, samples: list[dict], config: ModelConfig
-) -> Iterator[tuple[torch.Tensor, list[dict]]]:
+    root: Path,
+    samples: list[dict],
+    config: ModelConfig,
+    reference: "Reference | None" = None,
+) -> Iterator[tuple[torch.Tensor, list[tuple[dict, ModelInput]]]]:
     """Read and checksum only selected images; do not read masks during fitting."""
     for start in range(0, len(samples), config.batch_size):
         selected = samples[start : start + config.batch_size]
-        arrays = [
-            preprocess(
-                checked_image(root, sample), size=(config.image_size, config.image_size)
-            )[0]
+        inputs = [
+            (sample, prepare_input(checked_image(root, sample), config, reference))
             for sample in selected
         ]
-        yield torch.from_numpy(np.stack(arrays)), selected
+        yield torch.from_numpy(np.stack([item.pixels for _, item in inputs])), inputs
 
 
 def fit_model(
@@ -54,6 +55,11 @@ def fit_model(
     if output.exists():
         raise ValueError("Model output exists; use a new version directory")
     manifest = read_manifest(manifest_path)
+    if (
+        config.preprocessing != "full"
+        and config.preprocessing.split("-")[0] != manifest["category"]
+    ):
+        raise ValueError("Preprocessing profile does not match the dataset category")
     train = partition(manifest, "train")
     validation = partition(manifest, "validation")
     if output.resolve().is_relative_to(root.resolve()):
@@ -76,13 +82,31 @@ def fit_model(
     torch.use_deterministic_algorithms(True)
     model = FeatureModel(config, device)
     model.load_pretrained(weights_path)
+    if config.uses_reference:
+        from inspectai_ml.dataset import _read_image
+        from inspectai_ml.layout import LAYOUTS, Reference
+
+        digest = LAYOUTS[config.preprocessing].anchor_sha256
+        anchor = next((s for s in train if s["image_sha256"] == digest), None)
+        if anchor is None:
+            raise ValueError(
+                "The pinned layout reference must be in the training split"
+            )
+        model.reference = Reference.fit(
+            config.preprocessing, _read_image(checked_image(root, anchor))
+        )
     output.mkdir(parents=True, exist_ok=False)
     if model.device.type == "cuda":
         torch.cuda.reset_peak_memory_stats()
     started = time.perf_counter()
     seen = 0
-    for batch, selected in image_batches(root, train, config):
+    for batch, selected in image_batches(root, train, config, model.reference):
         model.add_training_batch(batch)
+        if config.preprocessing == "pcb1-v2":
+            from inspectai_ml.augmentation import camera_batch
+
+            samples = [sample for sample, _ in selected]
+            model.add_training_batch(camera_batch(root, samples, config))
         seen += len(selected)
         if seen % (config.batch_size * 10) == 0 or seen == len(train):
             print(f"Training features: {seen}/{len(train)}", flush=True)
@@ -119,15 +143,12 @@ def save_calibrated_model(
     validation = partition(manifest, "validation")
     calibration = []
     started = time.perf_counter()
-    for batch, selected in image_batches(root, validation, config):
+    for batch, selected in image_batches(
+        root, validation, config, getattr(model, "reference", None)
+    ):
         scores, maps = model.predict_raw(batch)
-        for index, sample in enumerate(selected):
-            restored = F.interpolate(
-                maps[index : index + 1],
-                size=(sample["height"], sample["width"]),
-                mode="bilinear",
-                align_corners=False,
-            )
+        for index, (sample, prepared) in enumerate(selected):
+            restored, _ = prepared.restore(maps[index : index + 1])
             calibration.append(
                 {
                     "image": sample["image"],
@@ -152,6 +173,7 @@ def save_calibrated_model(
         "schema_version": 1,
         "status": "calibrated",
         "algorithm": config.algorithm,
+        "category": manifest["category"],
         "config": asdict(config),
         "transforms": config.transform_metadata(),
         "checkpoint_sha256": checkpoint_hash,
@@ -174,6 +196,18 @@ def save_calibrated_model(
             for name in ("torch", "torchvision", "anomalib", "timm", "numpy", "pillow")
         },
     }
+    if config.preprocessing != "full":
+        import cv2
+
+        metadata["versions"]["opencv"] = cv2.__version__
+    if config.preprocessing == "pcb1-v2":
+        from inspectai_ml.augmentation import CAMERA_RECIPE
+
+        metadata["augmentation"] = {
+            **CAMERA_RECIPE,
+            "seed_source": "config seed and first 64 bits of image SHA-256",
+            "additional_training_views": len(train),
+        }
     metadata["model_id"] = model_identity(metadata)
     (output / "calibration.json").write_text(
         json.dumps(calibration, indent=2) + "\n", encoding="utf-8"

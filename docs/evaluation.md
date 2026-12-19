@@ -1,5 +1,8 @@
 # M3 evaluation and experiment tracking
 
+The [four-view follow-up](boards.md) reports the additional per-view tests
+and the separate evaluation of automatic selection.
+
 M3 fitted EfficientAD-S and evaluated it alongside the previously fitted
 feature-distance and PatchCore models on all 200 official VisA pcb1 test
 images. PatchCore is the deployment candidate under the documented ranking
@@ -62,6 +65,96 @@ observed test false-positive rates of 5% for PatchCore, 10% for EfficientAD-S
 and 15% for the baseline. PatchCore missed 30 of 100 annotated test anomalies.
 An independent evaluation dataset is required for an unbiased estimate of the
 selected candidate's performance.
+
+## Camera variation follow-up
+
+The `pcb1-v2` experiment used 723 original training normals and 723 simulated
+camera views of those same boards. It retained 1,156 vectors. On the RTX 3050
+fitting took 65.22 s and calibration took 4.53 s. Thresholds were 1.918170
+for images and 1.934585 for source-space map maxima. Each threshold was
+exceeded by 8 of 181 original validation normals in batched calibration.
+Both models used the same alpha of 0.05. Their raw distances have different
+scales.
+
+On the original 200 official test images, v2 had 92.5% accuracy, 92.08%
+precision, 93% recall, 0.9254 F1 and 0.9757 image AUROC. Source-resolution
+pixel AUROC was 0.9938 and AUPRO at 30% FPR was 0.9079 over 304 regions.
+Following the M3 benchmark protocol, p50/p95/p99 were 35.35/42.45/47.02 ms,
+peak CUDA tensor allocation was 53.60 MiB and sampled peak process RSS was
+1,732.89 MiB.
+
+The [camera check](../scripts/check_pcb1_camera.py) applies each change to
+the entire decoded RGB photo before board localization. It compares the
+two frozen profiles using their own saved thresholds and records registration
+failures separately. Each row uses the same 100 test normals and 100 test
+anomalies. There were no registration failures.
+
+| Condition | v1 false alarms | v2 false alarms | v1 anomalies detected | v2 anomalies detected |
+| --- | ---: | ---: | ---: | ---: |
+| Unmodified | 5 | 8 | 93 | 93 |
+| 62% brightness | 100 | 7 | 100 | 92 |
+| 516 × 393 area resize | 12 | 7 | 94 | 95 |
+| Resize, gamma 1.15, RGB gains 0.78/0.71/0.67 | 100 | 6 | 100 | 95 |
+
+At 62% brightness the earlier model labeled every test image anomalous.
+The same change on 181 validation normals produced 181 flags for v1 and
+eight for v2. In this single-image replay, unmodified validation counts were
+nine for v1 and eight for v2. Batched calibration and single-image inference
+can differ at the strict decision threshold. These simulated views share the
+same source images and do not provide an independent field estimate.
+The lighting correction improves tolerance to synthetic dimming but cannot
+restore missing detail or establish whether an unfamiliar board is defective.
+
+Model ID `c5e4bbfff4d81ce6`, MLflow run `02baf900de224289b938c79f0612087b`.
+See `artifacts/pcb1-aligned/v2/`, `eval-v2/` and `camera-v2.json` under the
+same parent for local evidence. Optional unlabeled photo predictions are
+excluded from the counts. See [reproduction commands](models.md#lighting-normalized-pcb1-patchcore).
+
+## Aligned PatchCore follow-up
+
+On 2026-12-19 the `pcb1-v1` profile registered all 723 training normals, 181
+calibration normals and 200 test photos. Fitting took 22.61 s on the RTX 3050
+and calibration took 7.53 s. Normal-only calibration produced an image threshold
+of 2.060539 and a source-map threshold of 2.078606. Each was exceeded on
+8 of 181 calibration photos. The saved artifact is `6022691c0ff96e44`.
+The same official test split as M3 was evaluated after freezing the profile.
+
+| PatchCore input | TP / FP / TN / FN | Accuracy | Precision | Recall | F1 | Image AUROC | Pixel AUROC | AUPRO |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full image (M3) | 70 / 5 / 95 / 30 | 82.5% | 93.3% | 70% | 0.8000 | 0.9056 | 0.9862 | 0.7272 |
+| Aligned pcb1 | 93 / 5 / 95 / 7 | 94.0% | 94.9% | 93% | 0.9394 | 0.9760 | 0.9937 | 0.9029 |
+
+The aligned benchmark used the M3 warm-up and 40-image timing protocol.
+p50/p95/p99 were 27.98/30.15/33.83 ms. Peak CUDA tensor allocation was
+52.75 MiB and sampled process RSS was 1,744.86 MiB. Pixel metrics use the
+entire source image including zero exterior scores. The original 304 ground
+truth regions were retained. The comparison includes multiple changes to
+preprocessing and scoring. It cannot isolate the effect of background masking.
+
+### Background and pose checks
+
+The [paired check](../scripts/check_pcb1_background.py) takes every fourth
+sorted validation normal, starting with the first. It changes the area outside
+a fixed envelope around the board and connector, independently of predicted
+geometry. Each count below is the number of normal photos flagged out of 46.
+Neither model rejected a photo in this check.
+
+| Input | Full image | Aligned pcb1 |
+| --- | ---: | ---: |
+| Original | 2 | 0 |
+| Near-white outer background | 46 | 0 |
+| Checkerboard outer background | 46 | 0 |
+| Rotation of 17 degrees with 0.83 scale | 46 | 2 |
+
+The aligned score was identical to the original for all 92 background variants.
+These are synthetic checks on calibration data. They leave a margin around the
+board and the area between pins unchanged. They do not establish performance
+under new lighting, glare, altered connector backgrounds or real camera changes.
+An independent collection of matching pcb1 photos is still needed to assess those.
+
+The local directory `artifacts/pcb1-aligned/` holds `v1/`, `eval-v1/metrics.json`,
+`eval-v1/predictions.json`, `background.json` and the MLflow store
+(`760d48bc8eaa4782ad47526f67765cb3`). See [reproduction commands](models.md#aligned-pcb1-patchcore).
 
 ## Reproduce the comparison
 

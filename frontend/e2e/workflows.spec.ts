@@ -68,10 +68,10 @@ async function mockWorkspace(page: Page, failingSummary = false) {
         observations: [], citations: supported ? [citationFixture] : [],
       } })
     }
-    if (path === '/models') return route.fulfill({ json: [{
-      id: inspectionFixture.model_id, algorithm: 'patchcore', checkpoint_sha256: 'b'.repeat(64),
+    if (path === '/models') return route.fulfill({ json: ['pcb1', 'pcb2', 'pcb3', 'pcb4'].map((board_category, i) => ({
+      id: i ? `fixture-${i}` : inspectionFixture.model_id, board_category, algorithm: 'patchcore', checkpoint_sha256: 'b'.repeat(64),
       image_threshold: 1.99, pixel_threshold: 2.03, score_semantics: 'Feature distance',
-    }] })
+    })) })
     return route.fulfill({ status: 404, json: { detail: 'Unknown test route' } })
   })
   return () => { summaryAvailable = true }
@@ -82,9 +82,13 @@ test('runs an inspection, adjusts the overlay and saves a report', async ({ page
   await page.goto('/')
   await expect(page.getByText('No inspections yet')).toBeVisible()
   await page.getByRole('link', { name: 'New inspection' }).last().click()
+  await expect(page.getByText('Automatic board identification')).toBeVisible()
+  await expect(page.getByText(/PCB4 .* USB module/)).toBeVisible()
   await page.getByLabel('Choose a PCB image').setInputFiles({ name: 'board.png', mimeType: 'image/png', buffer: png })
   await page.getByRole('button', { name: 'Run inspection' }).click()
   await expect(page.getByRole('heading', { name: 'board.png' })).toBeVisible()
+  await expect(page.getByText(/PCB1 .* Ultrasonic front/)).toBeVisible()
+  await expect(page.getByText(/Check the highlighted areas/)).toBeVisible()
   const range = page.getByRole('slider', { name: 'Heatmap opacity' })
   await range.fill('73')
   await expect(page.getByAltText('Anomaly heatmap overlay')).toHaveCSS('opacity', '0.73')
@@ -94,6 +98,19 @@ test('runs an inspection, adjusts the overlay and saves a report', async ({ page
   await expect(page.getByText('Report saved.')).toBeVisible()
   await page.getByRole('link', { name: 'Inspection History', exact: true }).first().click()
   await expect(page.getByRole('link', { name: /board.png/ }).first()).toBeVisible()
+})
+
+test('shows a retake message when no unique board is identified', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.route('**/api/v1/inspections', route => route.fulfill({
+    status: 422, json: { detail: { code: 'unsupported_board', message: 'No unique match for PCB1–PCB4.' } },
+  }))
+  await page.goto('/new-inspection')
+  await page.getByLabel('Choose a PCB image').setInputFiles({ name: 'unknown.png', mimeType: 'image/png', buffer: png })
+  await page.getByRole('button', { name: 'Run inspection' }).click()
+  await expect(page.getByRole('alert')).toContainText('No unique match')
+  await expect(page.getByRole('button', { name: 'Run inspection' })).toBeEnabled()
+  await expect(page).toHaveURL(/new-inspection$/)
 })
 
 test('indexes a PDF, expands a citation, shows abstention and removes the PDF', async ({ page }) => {
@@ -130,6 +147,11 @@ test('recovers from an API failure and opens model results on mobile', async ({ 
   await expect(page.getByText('No inspections recorded this week')).toBeVisible()
   await page.getByRole('button', { name: 'Open menu' }).click()
   await page.getByRole('link', { name: 'Model Performance' }).click()
-  await expect(page.getByRole('heading', { name: 'Active model' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Recorded model benchmarks' }).getByText('82.5%')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Active models' })).toBeVisible()
+  const boards = page.getByRole('table', { name: 'VisA board benchmarks' })
+  await expect(boards.getByRole('row', { name: /PCB4/ })).toContainText('98 / 100')
+  const results = page.getByRole('table', { name: 'Recorded model benchmarks' })
+  await expect(results.getByRole('row', { name: /PatchCore \(full image\)/ })).toContainText('82.5%')
+  await expect(results.getByRole('row', { name: /PatchCore \(aligned\)/ })).toContainText('94.0%')
+  await expect(results.getByRole('row', { name: /PatchCore \(lighting normalized\)/ })).toContainText('92.5%')
 })

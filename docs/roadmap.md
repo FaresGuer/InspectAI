@@ -9,6 +9,11 @@ pcb1 test split and tracked in local MLflow. PatchCore is the deployment
 candidate. M4 and M5 are complete. M6 connects the inspection and document
 workflows to a verified local web interface.
 
+The [pcb1 alignment](evaluation.md#aligned-patchcore-follow-up),
+[camera variation](evaluation.md#camera-variation-follow-up) and
+[automatic selection for four PCB views](boards.md) follow-ups are complete.
+M7 remains unstarted.
+
 ## Project milestones
 
 ### M0 — Repository Foundation
@@ -685,3 +690,62 @@ All 162 tests passed, along with Ruff and the dependency check.
 - Five Vitest tests, five Playwright tests and 31 backend tests passed. Two
   Playwright tests used the real local services and three used fixture API
   responses. The production build, ESLint and Ruff checks passed.
+
+### PCB background and alignment follow-up on 2026-12-19
+
+- Added the versioned `pcb1-v1` PatchCore input and scoring profile. It
+  registers the blue module, retains the pin window, limits feature selection
+  to this footprint and returns source-space overlays. Unregistered photos
+  receive HTTP 422 with retake guidance. Legacy artifacts remain loadable.
+- Fitted 723 training normals and recalibrated on 181 validation normals.
+  Model `6022691c0ff96e44` detected 93 of 100 anomalies with five false
+  positives on 100 normal boards. All 200 official test photos registered.
+  The model page includes the recorded follow-up alongside M3 results.
+- All 92 synthetic outer-background changes preserved the aligned scores.
+  Two of 46 rotated and rescaled validation normals triggered false alarms.
+  Camera and surface changes in real photos remain unverified.
+- All 192 Python tests passed with isolated PostgreSQL. A separate CPU API
+  check verified normal and anomalous inspections, source-size files and
+  rejection of a blank photo. Five Vitest and three fixture Playwright tests
+  passed, along with ESLint, the production build and Ruff checks.
+- [Fit and reproduce](models.md#aligned-pcb1-patchcore) and
+  [review metrics and limitations](evaluation.md#aligned-patchcore-follow-up).
+
+### Lighting normalization and camera variation on 2026-12-19
+
+- Fitted `pcb1-v2` on the 723 training normals and one deterministic simulated
+  camera view per image. Recalibrated with the original 181 validation normals.
+  Preserved v1 and the original test split. The local API served v2 model
+  `c5e4bbfff4d81ce6` through the Vite proxy.
+- Both aligned models detected 93 of 100 original anomalies. V2 had eight
+  false alarms versus five for v1. At 62% brightness v2 flagged seven of
+  100 normal test photos and detected 92 of 100 anomalies. The three
+  unlabeled external checks were flagged by both versions. Their true
+  condition and the real-camera error rate are unknown.
+- All 199 Python tests passed with isolated PostgreSQL. CPU API checks
+  confirmed the model ID, two inspection results, source-sized outputs and
+  rejection of a blank image. Five Vitest tests and three fixture Playwright
+  workflows passed. Ruff checks, frontend build and ESLint passed.
+- [Training commands](models.md#lighting-normalized-pcb1-patchcore) and
+  [evaluation report](evaluation.md#camera-variation-follow-up).
+
+### Four-view visual inspection on 2026-12-20
+
+- Preserved the original PCB1 v2 model. Prepared separate VisA PCB2–4
+  manifests, fitted PatchCore on training normals and calibrated each
+  profile on 181 validation normals. Tracked individual evaluations in
+  MLflow. See [commands, metrics and limitations](boards.md).
+- Automatic selection identified all 802 supported test views correctly.
+  Anomaly decisions were correct for 734/802 (91.5%), with 40 misses and
+  28 false alarms. CUDA p95 including selection was 61.09 ms. All 40
+  unrelated VisA control images were rejected. Performance on unfamiliar
+  PCB designs and real camera uploads remains unverified.
+- Updated the API and web interface to show the supported views and record
+  the selected model and view. Unmatched or ambiguous uploads return 422.
+  The additive PostgreSQL migration retained all 16 local inspections.
+- All 212 Python tests passed with isolated PostgreSQL, including a real
+  CPU upload for each view and a rejected blank image. All five Vitest
+  tests and four fixture Playwright workflows passed. Ruff lint and format,
+  ESLint, the production build and Git whitespace checks passed. The local
+  Vite proxy returned all four active model IDs. The optional live browser
+  suite was outside this run.

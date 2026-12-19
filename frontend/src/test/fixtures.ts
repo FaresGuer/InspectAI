@@ -4,6 +4,7 @@ const id = '74ed7144-b3f5-4671-ab26-2955e0aaf02b'
 const files = `/api/v1/inspections/${id}/files`
 
 export const inspectionFixture: InspectionDetail = {
+  board_category: 'pcb1',
   id, model_id: '442f0a8bf132a51a', image_name: 'board.png',
   classification: 'anomalous', anomaly_score: 2.09, image_threshold: 1.99, pixel_threshold: 2.03,
   score_semantics: 'Feature distance', latency_ms: 33.6, width: 100, height: 70,

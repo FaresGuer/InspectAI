@@ -1,4 +1,4 @@
-"""Explicit download and safe pcb1-only extraction of the official release."""
+"""Explicit download and safe PCB extraction of the official release."""
 
 import hashlib
 import http.client
@@ -11,7 +11,13 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
 
-from inspectai_ml.dataset import DatasetError, official_records, provenance, safe_path
+from inspectai_ml.dataset import (
+    CATEGORIES,
+    DatasetError,
+    official_records,
+    provenance,
+    safe_path,
+)
 
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 2 * 1024**3
@@ -116,23 +122,39 @@ def _archive_relative(name: str) -> str | None:
     parts = path.parts
     if parts and parts[0] == "VisA":
         parts = parts[1:]
-    return "/".join(parts) if parts and parts[0] == "pcb1" else None
+    return "/".join(parts) if parts and parts[0] in CATEGORIES else None
 
 
 def extract_pcb1(
     archive: Path, destination: Path, *, expected_paths: set[str] | None = None
 ) -> int:
-    """Extract only referenced pcb1 regular files into a new dataset root.
+    """Keep the original pcb1 extraction entry point."""
+    return extract_boards(
+        archive, destination, ("pcb1",), expected_paths=expected_paths
+    )
+
+
+def extract_boards(
+    archive: Path,
+    destination: Path,
+    categories: tuple[str, ...],
+    *,
+    expected_paths: set[str] | None = None,
+) -> int:
+    """Extract only selected PCB regular files into a new dataset root.
 
     Reject links, traversal, duplicate entries, oversized data and incomplete
     releases. No tar extraction API writes paths. On failure the .partial
     directory remains available for inspection; it is never declared complete.
     ``expected_paths`` is reserved for synthetic fixture tests.
     """
+    if not categories or not set(categories) <= set(CATEGORIES):
+        raise DatasetError("Select supported VisA PCB categories")
     if expected_paths is None:
         expected_paths = {
             row[key]
-            for row in official_records()
+            for category in categories
+            for row in official_records(category)
             for key in ("image", "mask")
             if row[key]
         }
@@ -142,14 +164,17 @@ def extract_pcb1(
             "Extraction needs a new destination; existing data is preserved"
         )
     for relative in expected_paths:
-        safe_path(staging, relative)
+        category = relative.split("/")[0]
+        if category not in categories:
+            raise DatasetError("Unexpected extraction category")
+        safe_path(staging, relative, category)
     staging.mkdir(parents=True, exist_ok=False)
     extracted: set[str] = set()
     total = 0
     with tarfile.open(archive, mode="r:*") as source:
         for member in source:
             relative = _archive_relative(member.name)
-            if relative is None:
+            if relative is None or relative.split("/")[0] not in categories:
                 continue
             if member.issym() or member.islnk():
                 raise DatasetError(f"Archive links are forbidden: {member.name}")
@@ -161,8 +186,8 @@ def extract_pcb1(
                 raise DatasetError(f"Duplicate archive entry: {relative}")
             total += member.size
             if total > MAX_EXTRACTED_BYTES:
-                raise DatasetError("Extracted pcb1 data exceeds the size limit")
-            target = safe_path(staging, relative)
+                raise DatasetError("Extracted PCB data exceeds the size limit")
+            target = safe_path(staging, relative, relative.split("/")[0])
             target.parent.mkdir(parents=True, exist_ok=True)
             stream = source.extractfile(member)
             if stream is None:

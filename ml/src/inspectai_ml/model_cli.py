@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from inspectai_ml.model_config import ModelConfig
+from inspectai_ml.model_config import PREPROCESSING, ModelConfig
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
     )
     fit.add_argument("--image-size", type=int, default=256)
+    fit.add_argument("--preprocessing", choices=PREPROCESSING, default="full")
     fit.add_argument("--coreset-ratio", type=float, default=0.001)
     fit.add_argument("--neighbors", type=int, default=9)
     fit.add_argument("--seed", type=int, default=42)
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             efficient_ad = args.algorithm == "efficient_ad"
             config = ModelConfig(
                 algorithm=args.algorithm,
+                preprocessing=args.preprocessing,
                 image_size=args.image_size,
                 coreset_ratio=args.coreset_ratio,
                 num_neighbors=args.neighbors,

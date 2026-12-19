@@ -11,7 +11,7 @@ from inspectai_ml.cli import main
 
 def test_prepare_command(tiny_dataset, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     root, records = tiny_dataset
-    monkeypatch.setattr(dataset, "official_records", lambda: records)
+    monkeypatch.setattr(dataset, "official_records", lambda category: records)
     output = root.parent / "manifest.json"
     assert main(["prepare", "--root", str(root), "--manifest", str(output)]) == 0
     result = json.loads(output.read_text())

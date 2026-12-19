@@ -1,8 +1,10 @@
 export type SourceKind = 'technical' | 'synthetic'
 export type View = 'image' | 'overlay' | 'heatmap' | 'mask'
+export type BoardCategory = 'pcb1' | 'pcb2' | 'pcb3' | 'pcb4'
 
 export interface Inspection {
   id: string
+  board_category?: BoardCategory | null
   model_id: string
   image_name: string
   classification: 'normal' | 'anomalous'
@@ -85,6 +87,7 @@ export interface ActivityDay {
 
 export interface Model {
   id: string
+  board_category?: BoardCategory | null
   algorithm: string
   checkpoint_sha256: string
   image_threshold: number

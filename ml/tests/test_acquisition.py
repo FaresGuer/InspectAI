@@ -45,6 +45,24 @@ def test_extract_selects_only_referenced_pcb1(tmp_path: Path) -> None:
         extract_pcb1(archive, root, expected_paths={IMAGE})
 
 
+def test_extract_selected_views(tmp_path: Path) -> None:
+    selected = {IMAGE.replace("pcb1", name) for name in ("pcb2", "pcb4")}
+    archive = archive_with(
+        tmp_path, [(name, b"photo", tarfile.REGTYPE) for name in selected | {IMAGE}]
+    )
+    root = tmp_path / "views"
+    with pytest.raises(DatasetError, match="category"):
+        acquisition.extract_boards(archive, root, ("pcb2",), expected_paths=selected)
+    assert (
+        acquisition.extract_boards(
+            archive, root, ("pcb2", "pcb4"), expected_paths=selected
+        )
+        == 2
+    )
+    assert all((root / path).is_file() for path in selected)
+    assert not (root / IMAGE).exists()
+
+
 @pytest.mark.parametrize(
     "kind", ["traversal", "absolute", "symlink", "duplicate", "missing"]
 )

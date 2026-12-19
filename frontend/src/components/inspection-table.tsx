@@ -16,7 +16,7 @@ export function InspectionTable({ items }: { items: Inspection[] }) {
               <img alt="" src={fileUrl(item.files.image)} loading="lazy"
                 onError={(event) => { event.currentTarget.hidden = true }} />
             </span>
-            <span><strong>{item.image_name}</strong><small>{item.width} × {item.height} px</small></span>
+            <span><strong>{item.image_name}</strong><small>{item.board_category && `${item.board_category.toUpperCase()} · `}{item.width} × {item.height} px</small></span>
           </Link>
         </td>
         <td><Outcome result={item.classification} /></td>

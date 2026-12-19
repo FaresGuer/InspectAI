@@ -21,6 +21,7 @@ from inspectai_rag.contracts import (
 
 if TYPE_CHECKING:
     from inspectai_ml.inference import InferenceEngine
+    from inspectai_ml.routing import BoardRouter
     from inspectai_rag.embeddings import SentenceEmbedder
     from inspectai_rag.index import DocumentIndex, Evidence
 
@@ -43,6 +44,7 @@ class VisionRuntime:
         self.settings = settings
         self.lock = Lock()
         self._engine: InferenceEngine | None = None
+        self._router: BoardRouter | None = None
 
     def engine(self) -> "InferenceEngine":
         """Load the configured model on first use."""
@@ -54,11 +56,31 @@ class VisionRuntime:
             )
         return self._engine
 
-    def model(self) -> ModelInfo:
+    def router(self) -> "BoardRouter | None":
+        """Enable automatic selection only for a complete configured model set."""
+        if self.settings.ml_board_models_dir is not None and self._router is None:
+            from inspectai_ml.routing import BoardRouter
+
+            self._router = BoardRouter(
+                self.engine(),
+                self.settings.ml_board_models_dir,
+                self.settings.ml_device,
+            )
+        return self._router
+
+    def models(self) -> list[ModelInfo]:
+        """Describe every active artifact without running identification."""
+        router = self.router()
+        if router is None:
+            return [self.model()]
+        return [self.model(engine) for engine in router.engines.values()]
+
+    def model(self, engine: "InferenceEngine | None" = None) -> ModelInfo:
         """Describe exactly the artifact used for prediction."""
-        metadata = self.engine().metadata
+        metadata = (engine or self.engine()).metadata
         return ModelInfo(
             id=metadata["model_id"],
+            board_category=metadata.get("category", "pcb1"),
             algorithm=metadata["algorithm"],
             checkpoint_sha256=metadata["checkpoint_sha256"],
             image_threshold=metadata["image_calibration"]["threshold"],
@@ -69,8 +91,29 @@ class VisionRuntime:
     def predict(self, image: Path, output: Path) -> dict:
         """Run calibrated inference and write the visualizations."""
         from inspectai_ml.inference import save_prediction
+        from inspectai_ml.model_config import BoardNotFound
 
-        return save_prediction(self.engine().predict(image), image, output)
+        try:
+            router = self.router()
+            if router is not None:
+                _, prediction = router.predict(image)
+            else:
+                prediction = self.engine().predict(image)
+        except BoardNotFound as error:
+            if self.settings.ml_board_models_dir is not None:
+                raise ApiError(
+                    422,
+                    "unsupported_board",
+                    "No unique match for PCB1–PCB4. Show one supported board "
+                    "straight on with all edges and connectors visible.",
+                ) from error
+            raise ApiError(
+                422,
+                "board_not_found",
+                "Photograph one supported board straight on. Include all four "
+                "edges and the connectors on a contrasting surface.",
+            ) from error
+        return save_prediction(prediction, image, output)
 
 
 class RagRuntime:

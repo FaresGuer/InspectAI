@@ -1,4 +1,4 @@
-"""Validate the original Amazon VisA pcb1 layout without changing source data."""
+"""Validate the original Amazon VisA PCB layout without changing source data."""
 
 import csv
 import hashlib
@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 MAX_IMAGE_PIXELS = 25_000_000
+CATEGORIES = ("pcb1", "pcb2", "pcb3", "pcb4")
 
 
 class DatasetError(ValueError):
@@ -37,22 +38,27 @@ class Sample:
     mask_sha256: str | None
 
 
-def provenance() -> dict:
+def provenance(category: str = "pcb1") -> dict:
     """Return the pinned upstream split revision, attribution and release URL."""
     resource = files("inspectai_ml").joinpath("resources/provenance.json")
-    return json.loads(resource.read_text(encoding="utf-8"))
+    if category not in CATEGORIES:
+        raise DatasetError("Unsupported VisA category")
+    return dict(json.loads(resource.read_text(encoding="utf-8")), category=category)
 
 
-def official_records() -> list[dict[str, str]]:
-    """Read the bundled pcb1 subset of Amazon's official one-class split."""
-    content = files("inspectai_ml").joinpath("resources/pcb1_1cls.csv").read_bytes()
-    if hashlib.sha256(content).hexdigest() != provenance()["pcb1_split_sha256"]:
+def official_records(category: str = "pcb1") -> list[dict[str, str]]:
+    """Read one pinned PCB subset of Amazon's official one-class split."""
+    source = provenance(category)
+    content = (
+        files("inspectai_ml").joinpath(f"resources/{category}_1cls.csv").read_bytes()
+    )
+    if hashlib.sha256(content).hexdigest() != source[f"{category}_split_sha256"]:
         raise DatasetError("Bundled official split checksum mismatch")
     return list(csv.DictReader(io.StringIO(content.decode("utf-8"))))
 
 
-def safe_path(root: Path, relative: str) -> Path:
-    """Resolve a portable pcb1 path, rejecting traversal and escaping symlinks."""
+def safe_path(root: Path, relative: str, category: str = "pcb1") -> Path:
+    """Resolve a category-scoped path, rejecting traversal and escaping symlinks."""
     parts = relative.split("/")
     if (
         not relative
@@ -60,10 +66,11 @@ def safe_path(root: Path, relative: str) -> Path:
         or ":" in relative
         or "\x00" in relative
         or any(part in {"", ".", ".."} for part in parts)
-        or parts[0] != "pcb1"
+        or category not in CATEGORIES
+        or parts[0] != category
         or PurePosixPath(relative).is_absolute()
     ):
-        raise DatasetError(f"Unsafe pcb1 path: {relative!r}")
+        raise DatasetError(f"Unsafe PCB path: {relative!r}")
     resolved_root = root.resolve()
     path = resolved_root.joinpath(*parts).resolve()
     if not path.is_relative_to(resolved_root):
@@ -89,7 +96,10 @@ def _read_image(path: Path, *, mask: bool = False) -> np.ndarray:
 
 
 def validate_dataset(
-    root: Path, records: Iterable[dict[str, str]] | None = None
+    root: Path,
+    records: Iterable[dict[str, str]] | None = None,
+    *,
+    category: str = "pcb1",
 ) -> tuple[Sample, ...]:
     """Decode referenced files and reject corrupt masks and train/test leakage.
 
@@ -97,34 +107,34 @@ def validate_dataset(
     explicitly synthetic fixtures in tests; production CLI never overrides it.
     """
     root = root.resolve()
-    records = official_records() if records is None else list(records)
+    records = official_records(category) if records is None else list(records)
     samples: list[Sample] = []
     paths: set[str] = set()
     content_splits: dict[str, str] = {}
     content_labels: dict[str, str] = {}
     for row in records:
         try:
-            category, split, label = row["object"], row["split"], row["label"]
+            split, label = row["split"], row["label"]
             relative, mask_relative = row["image"], row["mask"]
         except KeyError as error:
             raise DatasetError(f"Missing CSV field: {error}") from error
-        if category != "pcb1" or split not in {"train", "test"}:
-            raise DatasetError("Only pcb1 official train/test records are supported")
+        if row.get("object") != category or split not in {"train", "test"}:
+            raise DatasetError("Unexpected VisA category or partition")
         if label not in {"normal", "anomaly"} or (
             split == "train" and label != "normal"
         ):
             raise DatasetError("Training must contain only normal images")
         folder = "Normal" if label == "normal" else "Anomaly"
-        if not relative.startswith(f"pcb1/Data/Images/{folder}/"):
+        if not relative.startswith(f"{category}/Data/Images/{folder}/"):
             raise DatasetError(f"Image directory contradicts label: {relative}")
         if (label == "anomaly") != bool(mask_relative):
             raise DatasetError(f"Mask presence contradicts label: {relative}")
         if mask_relative and (
-            not mask_relative.startswith("pcb1/Data/Masks/Anomaly/")
+            not mask_relative.startswith(f"{category}/Data/Masks/Anomaly/")
             or PurePosixPath(mask_relative).stem != PurePosixPath(relative).stem
         ):
             raise DatasetError(f"Mask does not match image: {relative}")
-        image_path = safe_path(root, relative)
+        image_path = safe_path(root, relative, category)
         canonical = str(image_path).casefold()
         if canonical in paths:
             raise DatasetError(f"Duplicate image path: {relative}")
@@ -144,7 +154,7 @@ def validate_dataset(
         content_labels[content_id] = label
         mask_hash = None
         if mask_relative:
-            mask_path = safe_path(root, mask_relative)
+            mask_path = safe_path(root, mask_relative, category)
             mask_array = _read_image(mask_path, mask=True)
             if mask_array.shape != (height, width):
                 raise DatasetError(f"Image/mask dimensions differ: {relative}")
@@ -216,19 +226,24 @@ def build_manifest(
     fraction: float = 0.2,
     seed: int = 42,
     records: Iterable[dict[str, str]] | None = None,
+    category: str = "pcb1",
 ) -> dict:
     """Validate the source release and describe immutable files and derived splits."""
     samples = split_validation(
-        validate_dataset(root, records), fraction=fraction, seed=seed
+        validate_dataset(root, records, category=category), fraction=fraction, seed=seed
     )
-    source = provenance() if records is None else {"dataset": "synthetic test fixture"}
+    source = (
+        provenance(category)
+        if records is None
+        else {"dataset": "synthetic test fixture"}
+    )
     serialized = [asdict(sample) for sample in samples]
     fingerprint = hashlib.sha256(
         json.dumps(serialized, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     return {
         "schema_version": 1,
-        "category": "pcb1",
+        "category": category,
         "source": source,
         "fingerprint_sha256": fingerprint,
         "preprocessing": {

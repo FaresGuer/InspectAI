@@ -1,3 +1,12 @@
+import type { BoardCategory } from './types'
+
+export const boardName = (category: BoardCategory) => ({
+  pcb1: 'PCB1 · Ultrasonic front',
+  pcb2: 'PCB2 · Ultrasonic back',
+  pcb3: 'PCB3 · Optical sensor',
+  pcb4: 'PCB4 · USB module',
+})[category]
+
 export const number = (value: number, digits = 0) =>
   new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(value)
 export const percent = (value: number) => `${number(value * 100, 1)}%`

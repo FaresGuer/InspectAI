@@ -7,8 +7,8 @@ import tarfile
 import urllib.error
 from pathlib import Path
 
-from inspectai_ml.acquisition import download_archive, extract_pcb1
-from inspectai_ml.dataset import DatasetError, build_manifest
+from inspectai_ml.acquisition import download_archive, extract_boards
+from inspectai_ml.dataset import CATEGORIES, DatasetError, build_manifest
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,13 +20,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     download.add_argument("--archive", type=Path, required=True)
     download.add_argument("--allow-download", action="store_true")
-    extract = commands.add_parser("extract", help="Extract only official pcb1 files")
+    extract = commands.add_parser("extract", help="Extract selected official PCB files")
+    extract.add_argument(
+        "--categories", choices=CATEGORIES, nargs="+", default=["pcb1"]
+    )
     extract.add_argument("--archive", type=Path, required=True)
     extract.add_argument("--root", type=Path, required=True)
     prepare = commands.add_parser(
         "prepare", help="Validate and create a split manifest"
     )
     prepare.add_argument("--root", type=Path, required=True)
+    prepare.add_argument("--category", choices=CATEGORIES, default="pcb1")
     prepare.add_argument("--manifest", type=Path, required=True)
     prepare.add_argument("--seed", type=int, default=42)
     prepare.add_argument("--validation-fraction", type=float, default=0.2)
@@ -40,7 +44,13 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.command == "extract":
             print(
-                json.dumps({"extracted_files": extract_pcb1(args.archive, args.root)})
+                json.dumps(
+                    {
+                        "extracted_files": extract_boards(
+                            args.archive, args.root, tuple(args.categories)
+                        )
+                    }
+                )
             )
         else:
             if args.manifest.exists():
@@ -50,7 +60,10 @@ def main(argv: list[str] | None = None) -> int:
                     "Keep derived manifests outside the immutable dataset root"
                 )
             manifest = build_manifest(
-                args.root, fraction=args.validation_fraction, seed=args.seed
+                args.root,
+                fraction=args.validation_fraction,
+                seed=args.seed,
+                category=args.category,
             )
             args.manifest.parent.mkdir(parents=True, exist_ok=True)
             with args.manifest.open("x", encoding="utf-8") as output:

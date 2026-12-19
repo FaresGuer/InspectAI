@@ -31,10 +31,14 @@ starting Vite. On other platforms, run the same commands with `npm`.
 - **Dashboard** shows lifetime counts, observed anomaly rate, average
   inference latency and seven UTC days of inspection activity from
   PostgreSQL. Recent inspections link to their saved evidence.
-- **New Inspection** accepts JPEG and PNG images. Results include the
+- **New Inspection** accepts JPEG and PNG images. It reads supported views
+  from the API. In [automatic mode](boards.md) the result and history show
+  the selected view. An unmatched or ambiguous upload stays on the form
+  with guidance to retake the photo. Results include the
   original, heatmap, mask, adjustable overlay, decision thresholds and
   measured inference latency. Generate a saved inspection report and
-  optionally ask a document question with it.
+  optionally ask a document question with it. Anomalous results include
+  guidance to review the image for capture or board differences.
 - **Inspection History** lists saved scans by creation time and opens the
   latest persisted report alongside each scan.
 - **AI Copilot** scopes questions to a source type and optionally a document
@@ -44,8 +48,9 @@ starting Vite. On other platforms, run the same commands with `npm`.
 - **Knowledge Base** accepts PDFs with provenance, shows indexing progress and
   the indexed catalog, and confirms removal. Demonstration PDFs carry a
   visible source label.
-- **Model Performance** reads the active artifact from the API and displays
-  the recorded M3 held-out benchmark. The benchmark reports the evaluation
+- **Model Performance** reads active models and thresholds from the API.
+  It separates recorded results by PCB view from the PCB1 model comparison.
+  The table reports the evaluation
   hardware and dataset separately from current workspace outcomes.
 
 ## Verify

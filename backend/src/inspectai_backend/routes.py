@@ -48,7 +48,7 @@ Workflows = Annotated[services.Workflows, Depends(workflows)]
 
 @router.get("/models", tags=["models"])
 def models(work: Workflows) -> list[ModelInfo]:
-    """Return the configured inference model."""
+    """Return the configured calibrated inference models and PCB categories."""
     return work.models()
 
 

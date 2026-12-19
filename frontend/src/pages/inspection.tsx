@@ -6,12 +6,13 @@ import { Citations } from '../components/citations'
 import { FilePicker } from '../components/file-picker'
 import { button, Button, Card, Empty, Failure, Outcome, PageHeading, Pending } from '../components/ui'
 import { api, errorText, fileUrl } from '../lib/api'
-import { dateTime, number } from '../lib/format'
+import { boardName, dateTime, number } from '../lib/format'
 import type { Inspection, InspectionDetail, Report, SourceKind, View } from '../lib/types'
 import { useQuery } from '../lib/use-query'
 
 export function NewInspectionPage() {
   const navigate = useNavigate()
+  const models = useQuery(api.models)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,12 +54,20 @@ export function NewInspectionPage() {
     <PageHeading title="New inspection" subtitle="Upload a PCB image to score anomalies and visualize affected regions." />
     <div className="inspection-split">
       <Card className="p-6">
-        <div className="section-heading"><h2>Board image</h2><p>Use a clear, evenly lit photo of the board.</p></div>
+        <div className="section-heading"><h2>Board image</h2><p>Photograph one board straight on. Include all edges and connectors on a contrasting surface.</p></div>
+        {models.loading && <Pending label="Loading supported board views…" />}
+        {models.error && <Failure message={models.error} retry={models.retry} />}
+        {models.data?.some((model) => model.board_category) && <div className="mb-4 text-sm">
+          <strong>{models.data.length > 1 ? 'Automatic board identification' : 'Supported board'}</strong>
+          <ul className="muted grid gap-1 mt-2 sm:grid-cols-2">
+            {models.data.map((model) => model.board_category && <li key={model.id}>{boardName(model.board_category)}</li>)}
+          </ul>
+        </div>}
         <form onSubmit={submit} className="stack">
           <FilePicker label="Choose a PCB image" description="Drag and drop a JPEG or PNG here."
             accept="image/jpeg,image/png,.jpg,.jpeg,.png" file={file} choose={choose} disabled={busy} />
           {error && <Failure message={error} />}
-          <Button type="submit" disabled={!file || busy}>
+          <Button type="submit" disabled={!file || busy || !models.data?.length}>
             {busy ? <LoaderCircle size={17} className="animate-spin" /> : <ScanLine size={18} />}
             {busy ? 'Running inspection…' : 'Run inspection'}
           </Button>
@@ -188,7 +197,11 @@ export function InspectionPage() {
           <Outcome result={record.classification} />
           <div className="score"><span>Anomaly score</span><strong>{number(record.anomaly_score, 4)}</strong></div>
           <p className="muted text-sm mb-4">{record.score_semantics}</p>
+          {record.classification === 'anomalous' && <p className="text-sm mb-4">
+            The photo differs from the reference boards. Camera settings, reflections and board revisions can also trigger this result. Check the highlighted areas before concluding there is a defect.
+          </p>}
           <dl className="detail-list">
+            {record.board_category && <div><dt>Board view</dt><dd>{boardName(record.board_category)}</dd></div>}
             <div><dt>Image threshold</dt><dd>{number(record.image_threshold, 4)}</dd></div>
             <div><dt>Pixel threshold</dt><dd>{number(record.pixel_threshold, 4)}</dd></div>
             <div><dt>Flagged pixels</dt><dd>{number(record.above_threshold_pixels)}</dd></div>

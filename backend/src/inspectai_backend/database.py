@@ -51,6 +51,7 @@ class Inspection(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     model_id: Mapped[str] = mapped_column(ForeignKey("model_versions.id"))
+    board_category: Mapped[str | None] = mapped_column(String(4))
     image_name: Mapped[str] = mapped_column(String(200))
     image_path: Mapped[str] = mapped_column(Text)
     artifact_path: Mapped[str] = mapped_column(Text)

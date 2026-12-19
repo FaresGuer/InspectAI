@@ -16,7 +16,7 @@ def register_model(db: Session, model: ModelInfo) -> None:
     """Register a calibrated model version once even across concurrent requests."""
     db.execute(
         insert(ModelVersion)
-        .values(**model.model_dump())
+        .values(**model.model_dump(exclude={"board_category"}))
         .on_conflict_do_nothing(index_elements=[ModelVersion.id])
     )
 

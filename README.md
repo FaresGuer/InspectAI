@@ -186,11 +186,25 @@ Linux commands, dependency maintenance, environment findings and limitations.
 
 ## Model performance
 
-On the 200 held-out VisA pcb1 images, PatchCore reached 82.5% accuracy and
-the highest image F1 (0.8000) at its saved threshold. EfficientAD-S reached
-the highest image AUROC (0.9173) and AUPRO (0.8900). PatchCore is the deployment
-candidate under the F1-first ranking. The [M3 evaluation guide](docs/evaluation.md)
-records the comparison, inference benchmarks and reproduction commands.
+[Automatic PCB selection](docs/boards.md) supports four VisA views using
+separate PatchCore models. All 802 held-out photos matched their correct
+view. Visual anomaly decisions were 91.5% accurate, with 40 missed anomalies
+and 28 false alarms. Unmatched or ambiguous uploads request a retake.
+Accuracy on unfamiliar PCB designs and phone cameras remains unknown.
+
+The [lighting-normalized PatchCore profile](docs/models.md#lighting-normalized-pcb1-patchcore)
+adds camera variations during fitting. It detected 93 of 100 anomalies and
+flagged eight of 100 normal photos on the original VisA pcb1 test split
+(92.5% accuracy). In a separate simulation at 62% brightness it detected 92
+anomalies and flagged seven normal photos. Real-camera accuracy is unknown.
+
+On the 200 official VisA pcb1 test images, the [aligned PatchCore profile](docs/models.md#aligned-pcb1-patchcore)
+reached 94.0% accuracy and 0.9394 image F1. It detected 93 of 100 anomalies
+and flagged five of 100 normal boards. The original full-image PatchCore
+detected 70 anomalies with five false alarms. The aligned profile supports
+one blue pcb1 module photographed from the front. Results on other cameras
+and boards remain unverified. See the [evaluation guide](docs/evaluation.md)
+for the original M3 comparison, follow-up results and reproduction commands.
 
 ## Future extensions
 

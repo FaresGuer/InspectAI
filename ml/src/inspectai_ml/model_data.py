@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from inspectai_ml.dataset import (
+    CATEGORIES,
     DatasetError,
     Sample,
     official_records,
@@ -23,31 +24,31 @@ def read_manifest(path: Path) -> dict:
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(manifest, dict):
         raise DatasetError("Manifest must be a JSON object")
-    if manifest.get("schema_version") != 1 or manifest.get("category") != "pcb1":
+    category = manifest.get("category")
+    if manifest.get("schema_version") != 1 or category not in CATEGORIES:
         raise DatasetError("Unsupported manifest schema or category")
-    source = provenance()
+    source = provenance(category)
     recorded_source = manifest.get("source")
     if not isinstance(recorded_source, dict) or any(
         recorded_source.get(key) != source[key]
         for key in (
             "commit",
-            "pcb1_split_sha256",
+            f"{category}_split_sha256",
             "release",
             "category",
         )
     ):
-        raise DatasetError("Manifest does not use the pinned official pcb1 release")
+        raise DatasetError("Manifest does not use the pinned official PCB release")
+    records = official_records(category)
     serialized = manifest.get("samples", [])
-    if not isinstance(serialized, list) or len(serialized) != len(official_records()):
-        raise DatasetError(
-            "Manifest must contain every official pcb1 sample exactly once"
-        )
+    if not isinstance(serialized, list) or len(serialized) != len(records):
+        raise DatasetError("Manifest must contain every official sample exactly once")
     fingerprint = hashlib.sha256(
         json.dumps(serialized, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     if fingerprint != manifest.get("fingerprint_sha256"):
         raise DatasetError("Manifest sample fingerprint mismatch")
-    expected = {row["image"]: row for row in official_records()}
+    expected = {row["image"]: row for row in records}
     seen: set[str] = set()
     original = []
     for entry in serialized:
@@ -90,7 +91,7 @@ def read_manifest(path: Path) -> dict:
             raise DatasetError("Invalid source image dimensions")
         original.append(Sample(**dict(entry, split=sample.official_split)))
     if seen != set(expected):
-        raise DatasetError("Manifest omits official pcb1 samples")
+        raise DatasetError("Manifest omits official samples")
     validation = manifest.get("validation")
     if (
         not isinstance(validation, dict)
@@ -131,7 +132,7 @@ def partition(manifest: dict, split: str) -> list[dict]:
 
 def checked_image(root: Path, sample: dict) -> Path:
     """Check current file bytes against M1 before using a training/inference image."""
-    path = safe_path(root, sample["image"])
+    path = safe_path(root, sample["image"], sample["image"].split("/")[0])
     if hashlib.sha256(path.read_bytes()).hexdigest() != sample["image_sha256"]:
         raise DatasetError(f"Source image changed since M1: {sample['image']}")
     return path

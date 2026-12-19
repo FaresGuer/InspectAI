@@ -79,5 +79,11 @@ CREATE INDEX ix_reports_inspection_created_at ON reports (inspection_id, created
 
 INSERT INTO alembic_version (version_num) VALUES ('20261215_m5') RETURNING alembic_version.version_num;
 
+-- Running upgrade 20261215_m5 -> 20261219_board
+
+ALTER TABLE inspections ADD COLUMN board_category VARCHAR(4);
+
+UPDATE alembic_version SET version_num='20261219_board' WHERE alembic_version.version_num = '20261215_m5';
+
 COMMIT;
 

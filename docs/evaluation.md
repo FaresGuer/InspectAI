@@ -1,5 +1,8 @@
 # M3 evaluation and experiment tracking
 
+The [Phase 3 screening experiment](screening.md) measures transfer to
+entirely withheld PCB designs separately from supported-view results.
+
 The [four-view follow-up](boards.md) reports the additional per-view tests
 and the separate evaluation of automatic selection.
 

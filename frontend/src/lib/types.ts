@@ -2,6 +2,34 @@ export type SourceKind = 'technical' | 'synthetic'
 export type View = 'image' | 'overlay' | 'heatmap' | 'mask'
 export type BoardCategory = 'pcb1' | 'pcb2' | 'pcb3' | 'pcb4'
 
+export interface ReviewLayer {
+  model_id: string
+  profile: string
+  variant: string | null
+  mode: 'board' | 'solder' | 'ensemble'
+  score: number
+  reference_threshold: number
+  pixel_threshold: number
+  highlighted_pixels: number
+  latency_ms: number
+  heatmap_png: string
+  mask_png: string
+}
+
+export interface VisualReview extends ReviewLayer {
+  review_only: true
+  width: number
+  height: number
+  original_jpeg: string
+  ensemble: {
+    board: ReviewLayer
+    solder: ReviewLayer
+    board_weight: number
+    agreement_pixels: number
+    agreement_png: string
+  } | null
+}
+
 export interface Inspection {
   id: string
   board_category?: BoardCategory | null

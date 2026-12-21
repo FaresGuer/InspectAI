@@ -95,6 +95,44 @@ database, model artifacts, and Ollama.
    List endpoints support `limit` and `offset`. Analytics describes stored
    outcomes. The held-out evaluation measures model accuracy separately.
 
+## Automatic inspection
+
+The web interface posts one multipart `file` to `POST /api/v1/inspections/auto`.
+With the four-view router enabled, a unique match returns HTTP 201 with the
+same saved inspection as the strict endpoint. Zero or multiple matches
+produce HTTP 200 with a temporary ensemble review. Without a configured
+router the automatic endpoint only reviews photos. Use the original
+`POST /api/v1/inspections` endpoint for strict single-model operation.
+
+Routing and review share a single validation pass, temporary upload and
+inference lock. Unmatched photos are discarded after review. Unavailable
+models, invalid uploads or database errors cannot trigger a second attempt
+at a different kind of inspection. Automatic fallback requires both
+`ML_SCREENING_DIR=./artifacts/screening/v2/all` and
+`ML_SOLDER_DIR=./artifacts/screening/v4/tiles/all`.
+
+## Temporary visual review
+
+After [fitting the screening model](screening.md), send a JPEG or PNG in
+multipart field `file` to `POST /api/v1/visual-review`. Query parameter
+`mode` accepts `board` (default), `solder` or `ensemble`. Paths are server-configured
+through `ML_SCREENING_DIR` and `ML_SOLDER_DIR`. The V4 solder configuration
+uses `./artifacts/screening/v4/tiles/all`. V3 remains the fallback setting
+when the variable is absent. The response includes
+the mode, `review_only: true`, model identity, `profile`, `variant` (null
+for versions before V4), response, thresholds, number
+of highlighted source pixels, dimensions, timing and base64 previews of
+the original, heatmap and mask (up to 1024 pixels on the longest side).
+The `ensemble` field is null for individual reviews. For combined reviews
+it includes the board and solder layers, board weight, shared pixel count
+and a PNG of the original mask intersection. Each layer contains its own
+model ID, scores, references, timing, heatmap and mask. The original image
+is shared. See [fusion and evaluation](screening.md#v2-and-v4-ensemble).
+The response uses `Cache-Control: no-store`. There is no saved scan or
+classification. Low-detail photos return 422 `unusable_photo`. Missing or
+corrupt weights return 503 `screening_unavailable`. Inspecting supported
+boards is independent of the screening artifact.
+
 ## Upload documents and ask questions
 
 Follow the [M4 setup](rag.md) for the RAG dependencies, local embeddings, and

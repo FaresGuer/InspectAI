@@ -22,6 +22,8 @@ from inspectai_backend.contracts import (
     ModelInfo,
     ReportRequest,
     ReportResult,
+    ReviewMode,
+    VisualReview,
 )
 from inspectai_backend.uploads import IMAGE_TYPES, ApiError
 from inspectai_rag.contracts import GroundedAnswer, SourceKind
@@ -50,6 +52,42 @@ Workflows = Annotated[services.Workflows, Depends(workflows)]
 def models(work: Workflows) -> list[ModelInfo]:
     """Return the configured calibrated inference models and PCB categories."""
     return work.models()
+
+
+@router.post("/visual-review", tags=["inspections"])
+def visual_review(
+    file: Annotated[UploadFile, File()],
+    work: Workflows,
+    response: Response,
+    mode: ReviewMode = "board",
+) -> VisualReview:
+    """Screen a photo without a board reference or a persisted inspection."""
+    response.headers["Cache-Control"] = "no-store"
+    return work.visual_review(file, mode)
+
+
+@router.post(
+    "/inspections/auto",
+    tags=["inspections"],
+    responses={201: {"model": InspectionResult}},
+    response_model=VisualReview,
+)
+def auto_inspect(
+    file: Annotated[UploadFile, File()],
+    db: Database,
+    work: Workflows,
+    response: Response,
+) -> VisualReview | Response:
+    """Upload once, saving only a uniquely matched inspection."""
+    result = work.inspect(db, file, automatic=True)
+    if isinstance(result, VisualReview):
+        response.headers["Cache-Control"] = "no-store"
+        return result
+    return Response(
+        content=InspectionResult.model_validate(result).model_dump_json(),
+        status_code=201,
+        media_type="application/json",
+    )
 
 
 @router.post("/inspections", status_code=201, tags=["inspections"])

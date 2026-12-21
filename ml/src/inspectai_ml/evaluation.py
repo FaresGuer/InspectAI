@@ -5,6 +5,7 @@ import platform
 import threading
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import psutil
@@ -14,6 +15,10 @@ from inspectai_ml.dataset import _read_image, safe_path
 from inspectai_ml.inference import InferenceEngine
 from inspectai_ml.metrics import PixelMetrics, image_metrics
 from inspectai_ml.model_data import checked_image, partition, read_manifest
+
+if TYPE_CHECKING:
+    from inspectai_ml.screening import ScreeningEngine
+    from inspectai_ml.screening_ensemble import ScreeningEnsemble
 
 
 def checked_mask(root: Path, sample: dict) -> np.ndarray:
@@ -30,17 +35,26 @@ def checked_mask(root: Path, sample: dict) -> np.ndarray:
     return mask
 
 
-def benchmark(engine: InferenceEngine, images: list[Path]) -> dict:
+def benchmark(
+    engine: "InferenceEngine | ScreeningEngine | ScreeningEnsemble", images: list[Path]
+) -> dict:
     """Warm up on five validation images and measure the remaining images once."""
     if len(images) < 6:
         raise ValueError("At least six benchmark images required")
     process = psutil.Process()
-    gpu = engine.model.device.type == "cuda"
+    from inspectai_ml.screening_ensemble import ScreeningEnsemble
+
+    device = (
+        engine.board.model.device
+        if isinstance(engine, ScreeningEnsemble)
+        else engine.model.device
+    )
+    gpu = device.type == "cuda"
     for path in images[:5]:
         engine.predict(path)
     if gpu:
-        torch.cuda.synchronize(engine.model.device)
-        torch.cuda.reset_peak_memory_stats(engine.model.device)
+        torch.cuda.synchronize(device)
+        torch.cuda.reset_peak_memory_stats(device)
     peak_rss = process.memory_info().rss
     stop = threading.Event()
 
@@ -65,7 +79,7 @@ def benchmark(engine: InferenceEngine, images: list[Path]) -> dict:
         "p99_ms": float(p99),
         "peak_process_rss_bytes_sampled": max(peak_rss, process.memory_info().rss),
         "peak_cuda_allocated_bytes": (
-            torch.cuda.max_memory_allocated(engine.model.device) if gpu else None
+            torch.cuda.max_memory_allocated(device) if gpu else None
         ),
         "latencies_ms": latencies,
     }

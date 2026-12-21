@@ -1,5 +1,6 @@
 """Verify the exported schema and M5 API behavior."""
 
+import base64
 import os
 import re
 from io import BytesIO, StringIO
@@ -40,16 +41,221 @@ def png(size: tuple[int, int] = (8, 8)) -> bytes:
         ("image.png", b"0" * 1_048_577, "image/png", 413, "upload_too_large"),
     ],
 )
-def test_upload_validation(filename, contents, mime, status, code, tmp_path) -> None:
+@pytest.mark.parametrize(
+    "endpoint", ["inspections", "inspections/auto", "visual-review"]
+)
+def test_upload_validation(
+    filename, contents, mime, status, code, tmp_path, endpoint
+) -> None:
     storage = tmp_path / "uploads"
     settings = Settings(upload_dir=storage, max_upload_size_mb=1, max_image_pixels=64)
     with TestClient(create_app(settings)) as client:
         response = client.post(
-            f"{API}/inspections", files={"file": (filename, contents, mime)}
+            f"{API}/{endpoint}", files={"file": (filename, contents, mime)}
         )
     assert response.status_code == status
     assert response.json()["detail"]["code"] == code
     assert list(storage.rglob("*.png")) == []
+
+
+def test_unavailable_screening_cleans_upload(tmp_path: Path) -> None:
+    app = create_app(
+        Settings(upload_dir=tmp_path, ml_screening_dir=tmp_path / "absent")
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            f"{API}/visual-review", files={"file": ("photo.png", png(), "image/png")}
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "screening_unavailable"
+    assert not list(tmp_path.rglob("*.png"))
+
+
+@pytest.mark.skipif(
+    os.environ.get("INSPECTAI_TEST_SCREENING") != "1",
+    reason="requires trained screening model and VisA",
+)
+@pytest.mark.parametrize(
+    "version",
+    [
+        "v1",
+        "v2",
+        "v3",
+        "v3-20",
+        *[
+            pytest.param(
+                f"v4/{variant}",
+                marks=pytest.mark.skipif(
+                    os.environ.get("INSPECTAI_TEST_V4") != "1",
+                    reason="requires fitted V4",
+                ),
+            )
+            for variant in ("tiles", "tiles-masked")
+        ],
+    ],
+)
+def test_screening_without_database(
+    tmp_path: Path, pytestconfig: pytest.Config, version: str
+) -> None:
+    """Exercise the real CPU reviewer independently of the inspection services."""
+    root = pytestconfig.rootpath
+    mode = "solder" if version.startswith(("v3", "v4")) else "board"
+    settings = Settings(
+        postgres_port=1,
+        upload_dir=tmp_path,
+        ml_screening_dir=root / "artifacts/screening" / version / "all",
+        ml_solder_dir=root / "artifacts/screening" / version / "all",
+        ml_artifact_dir=tmp_path / "missing",
+        ml_device="cpu",
+    )
+    source = root / "data/raw/VisA-extra/pcb4/Data/Images/Normal/0000.JPG"
+    with TestClient(create_app(settings)) as client:
+        response = client.post(
+            f"{API}/visual-review",
+            params={"mode": mode},
+            files={"file": ("unknown.jpg", source.read_bytes(), "image/jpeg")},
+        )
+        assert response.status_code == 200, response.text[:200]
+        assert response.headers["cache-control"] == "no-store"
+        data = response.json()
+        assert data["mode"] == mode
+        if version.startswith("v4"):
+            assert data["profile"] == "assembly-dinov2-v4"
+            assert data["variant"] == version.split("/")[1]
+        else:
+            assert data["variant"] is None
+        assert data["review_only"] is True
+        assert "classification" not in data and "id" not in data
+        sizes = set()
+        for field in ("original_jpeg", "heatmap_png", "mask_png"):
+            with Image.open(
+                BytesIO(base64.b64decode(data[field], validate=True))
+            ) as image:
+                sizes.add(image.size)
+                assert max(image.size) <= 1024
+        assert len(sizes) == 1
+        response = client.post(
+            f"{API}/visual-review",
+            params={"mode": mode},
+            files={"file": ("blank.png", png((300, 300)), "image/png")},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "unusable_photo"
+        assert not list((tmp_path / "reviews").iterdir())
+
+
+def test_review_mode_is_not_a_path(tmp_path: Path) -> None:
+    with TestClient(create_app(Settings(upload_dir=tmp_path))) as client:
+        response = client.post(
+            f"{API}/visual-review",
+            params={"mode": "../model"},
+            files={"file": ("test.png", png(), "image/png")},
+        )
+    assert response.status_code == 422
+    assert not (tmp_path / "reviews").exists()
+
+
+@pytest.mark.parametrize("unmatched", [True, False])
+def test_auto_falls_back_only_for_unmatched_boards(tmp_path, monkeypatch, unmatched):
+    from inspectai_backend.uploads import ApiError
+
+    app = create_app(
+        Settings(upload_dir=tmp_path, postgres_port=1, ml_board_models_dir=tmp_path)
+    )
+    vision = app.state.workflows.vision
+    monkeypatch.setattr(vision, "models", lambda: [])
+    calls = []
+
+    def predict(path, output):
+        if unmatched:
+            raise ApiError(422, "unsupported_board", "No match")
+        raise RuntimeError("model failed")
+
+    def missing(path, mode):
+        assert path.is_file()
+        calls.append(mode)
+        raise ValueError("incorrect ensemble configuration")
+
+    monkeypatch.setattr(vision, "predict", predict)
+    monkeypatch.setattr(vision, "visual_review", missing)
+    with TestClient(app) as client:
+        response = client.post(
+            f"{API}/inspections/auto", files={"file": ("board.png", png(), "image/png")}
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == (
+        "screening_unavailable" if unmatched else "model_unavailable"
+    )
+    assert calls == (["ensemble"] if unmatched else [])
+    assert not list((tmp_path / "inspections").iterdir())
+
+
+@pytest.mark.skipif(
+    os.environ.get("INSPECTAI_TEST_ENSEMBLE") != "1",
+    reason="requires the four PatchCore views, V2 and tiled V4",
+)
+def test_real_auto_ensemble_without_database(
+    tmp_path: Path, pytestconfig: pytest.Config
+) -> None:
+    """Unmatched uploads must work without a database and never save a verdict."""
+    import numpy as np
+
+    root = pytestconfig.rootpath / "artifacts"
+    settings = Settings(
+        postgres_port=1,
+        upload_dir=tmp_path,
+        ml_device="cpu",
+        ml_board_models_dir=root / "boards",
+        ml_artifact_dir=root / "pcb1-aligned/v2",
+        ml_screening_dir=root / "screening/v2/all",
+        ml_solder_dir=root / "screening/v4/tiles/all",
+    )
+    unknown = np.random.default_rng(42).integers(0, 256, (211, 331, 3), dtype=np.uint8)
+    buffer = BytesIO()
+    Image.fromarray(unknown).save(buffer, format="PNG")
+    with TestClient(create_app(settings)) as client:
+        for endpoint in ("inspections/auto", "visual-review?mode=ensemble"):
+            response = client.post(
+                f"{API}/{endpoint}",
+                files={"file": ("unknown.png", buffer.getvalue(), "image/png")},
+            )
+            assert response.status_code == 200, response.text[:200]
+            assert response.headers["cache-control"] == "no-store"
+            review = response.json()
+            assert review["mode"] == "ensemble" and review["review_only"]
+            assert "classification" not in review and "id" not in review
+            details = review["ensemble"]
+            assert details["board_weight"] == 0.1
+            assert (
+                details["board"]["mode"] == "board"
+                and details["solder"]["mode"] == "solder"
+            )
+
+            def mask(encoded: str) -> np.ndarray:
+                with Image.open(
+                    BytesIO(base64.b64decode(encoded, validate=True))
+                ) as image:
+                    assert image.size == (331, 211)
+                    return np.asarray(image) > 0
+
+            agreement = mask(details["agreement_png"])
+            assert np.array_equal(
+                agreement,
+                mask(details["board"]["mask_png"])
+                & mask(details["solder"]["mask_png"]),
+            )
+            assert details["agreement_pixels"] == int(agreement.sum())
+            assert review["highlighted_pixels"] == int(mask(review["mask_png"]).sum())
+        failed = client.post(
+            f"{API}/inspections/auto",
+            files={"file": ("blank.png", png((300, 300)), "image/png")},
+        )
+        assert (
+            failed.status_code == 422
+            and failed.json()["detail"]["code"] == "unusable_photo"
+        )
+    for bucket in ("reviews", "inspections"):
+        assert not list((tmp_path / bucket).iterdir())
 
 
 @pytest.mark.parametrize("multi", [False, True])
@@ -349,8 +555,9 @@ def test_board_uploads_cpu(tmp_path: Path, pytestconfig: pytest.Config) -> None:
             dataset = root / ("data/raw/VisA" if primary else "data/raw/VisA-extra")
             sample = partition(manifest, "test")[0]
             source = checked_image(dataset, sample).read_bytes()
+            endpoint = "inspections/auto" if primary else "inspections"
             response = client.post(
-                f"{API}/inspections",
+                f"{API}/{endpoint}",
                 files={"file": ("unknown.jpg", source, "image/jpeg")},
             )
             assert response.status_code == 201, response.text

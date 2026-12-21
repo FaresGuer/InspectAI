@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 
 from inspectai_backend import repositories
 from inspectai_backend.config import Settings
-from inspectai_backend.contracts import InspectionFile, ModelInfo, ReportRequest
+from inspectai_backend.contracts import (
+    InspectionFile,
+    ModelInfo,
+    ReportRequest,
+    ReviewMode,
+    VisualReview,
+)
 from inspectai_backend.database import Document, Inspection, Report
 from inspectai_backend.runtime import RagRuntime, VisionRuntime, available
 from inspectai_backend.uploads import (
@@ -63,8 +69,27 @@ class Workflows:
             except DEPENDENCY_ERRORS as error:
                 raise self._unavailable("model") from error
 
-    def inspect(self, db: Session, upload: UploadFile) -> Inspection:
-        """Validate one image, run inference, and commit its evidence."""
+    def visual_review(self, upload: UploadFile, mode: ReviewMode) -> VisualReview:
+        """Keep experimental screening out of inspection history and analytics."""
+        with available(self.vision.lock, "Inspection model"):
+            directory = self._new_directory("reviews", uuid4())
+            try:
+                path, _ = save_upload(upload, directory, self.max_bytes, IMAGE_TYPES)
+                validate_image(path, self.settings.max_image_pixels)
+                return self._review_validated(path, mode)
+            finally:
+                rmtree(directory)
+
+    def _review_validated(self, path: Path, mode: ReviewMode) -> VisualReview:
+        try:
+            return self.vision.visual_review(path, mode)
+        except DEPENDENCY_ERRORS as error:
+            raise self._unavailable("screening") from error
+
+    def inspect(
+        self, db: Session, upload: UploadFile, *, automatic: bool = False
+    ) -> Inspection | VisualReview:
+        """Save matched inspections and optionally review unmatched photos in memory."""
         with available(self.vision.lock, "Inspection model"):
             inspection_id = uuid4()
             directory = self._new_directory("inspections", inspection_id)
@@ -75,10 +100,17 @@ class Workflows:
                 )
                 validate_image(path, self.settings.max_image_pixels)
                 output = directory / "prediction"
+                if automatic and self.settings.ml_board_models_dir is None:
+                    # A single unregistered model cannot establish the board identity.
+                    return self._review_validated(path, "ensemble")
                 try:
                     models = {m.id: m for m in self.vision.models()}
                     result = self.vision.predict(path, output)
                     model = models[result["model_id"]]
+                except ApiError as error:
+                    if automatic and error.detail["code"] == "unsupported_board":
+                        return self._review_validated(path, "ensemble")
+                    raise
                 except DEPENDENCY_ERRORS as error:
                     raise self._unavailable("model") from error
                 repositories.register_model(db, model)

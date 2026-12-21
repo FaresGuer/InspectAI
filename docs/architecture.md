@@ -294,6 +294,44 @@ fails the configured set. Leaving the additional directory unset preserves
 single-model operation. The service records the selected category on the
 inspection alongside its model ID and thresholds.
 
+### Experimental visual review — 2026-12-21
+
+The [reference-free screening experiment](screening.md) separates a local
+convolutional detector from the PatchCore router. The API loads it lazily on
+an explicit review request, shares the existing vision lock and validates
+the upload through the standard image pipeline. Reviews return bounded
+previews and bypass PostgreSQL, reports and copilot observations. The
+service removes its temporary directory on success or failure. The strict
+inspection endpoint still rejects unmatched or ambiguous layouts. The
+automatic endpoint handles that specific routing outcome inside the same
+lock and upload lifetime, before any database write. Model errors and
+invalid uploads remain errors.
+
+General board review can use the original synthetic detector or the v2
+model trained with additional assembly boxes. Solder review loads a
+separate dense head on frozen ResNet-18 or DINOv2 Small features. Each mode has its own
+lazy model cache. Both share the
+upload limits, inference lock and temporary file cleanup. User uploads
+never update model weights or become a reference library.
+
+V4 uses the existing timm dependency and a pinned local safetensors file.
+Fitting converts and verifies the checkpoint once. Each saved model is
+self-contained for offline CPU or CUDA inference. One shared training run
+produces four separately calibrated scoring configurations. A bounded batch
+of one full frame and up to 20 overlapping crops preserves detail. Optional
+OpenCV masking suppresses scores outside a plausible foreground hull after
+inference. The unmasked tiled variant is configured for solder review.
+The API returns the active profile and variant alongside the model ID so
+the viewer can distinguish older runs. Board routing is independent.
+
+The [combined reviewer](screening.md#v2-and-v4-ensemble) composes the
+two cached engines. It normalizes each response against its own reference,
+then blends the aligned maps and image scores separately. Its identity
+binds the two member IDs and the fusion settings. The response includes
+bounded previews of each member and their exact mask intersection so that
+switching layers needs neither another upload nor another inference call.
+The ensemble never changes a calibrated PatchCore decision.
+
 ### M3 offline evaluation and tracking — 2026-12-13
 
 The offline evaluator loads the same model artifacts through the inference

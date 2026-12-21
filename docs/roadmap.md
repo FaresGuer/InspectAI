@@ -12,7 +12,10 @@ workflows to a verified local web interface.
 The [pcb1 alignment](evaluation.md#aligned-patchcore-follow-up),
 [camera variation](evaluation.md#camera-variation-follow-up) and
 [automatic selection for four PCB views](boards.md) follow-ups are complete.
-M7 remains unstarted.
+[Phase 3 visual review](screening.md) combines V2 and tiled DINOv2 V4
+when a photo has no unique supported layout match. Reliable
+automatic decisions on unfamiliar designs remain unresolved. Phase 4
+custom board onboarding and M7 remain unstarted.
 
 ## Project milestones
 
@@ -749,3 +752,100 @@ All 162 tests passed, along with Ruff and the dependency check.
   ESLint, the production build and Git whitespace checks passed. The local
   Vite proxy returned all four active model IDs. The optional live browser
   suite was outside this run.
+
+### Phase 3 visual review of unfamiliar boards on 2026-12-21
+
+- Trained a local convolutional detector from synthetic edits to VisA training
+  normals. Fitted separate models withholding each complete design and an
+  all-view review model, `ac580dd240d93f5f`. The original test sets remained
+  reserved for evaluation. [Commands and measurements](screening.md) include
+  per-design image and pixel metrics, memory, latency and MLflow records.
+- Thresholds from source designs transferred poorly. The withheld models
+  detected 363/400 anomalies but flagged 367/402 normal photos. Automatic
+  decisions were correct on 398/802 photos (49.6%). Independent accuracy of
+  the all-view artifact on new designs is unknown.
+- Added an opt-in temporary review endpoint and interface with the measured
+  warning, image, adjustable overlay, heatmap and mask. Reviews produce no
+  verdict and stay out of saved inspections, analytics and reports. Normal
+  PatchCore routing and rejection behavior remain unchanged.
+- All 229 Python tests passed with isolated PostgreSQL, real CPU model
+  checks and an updated OpenAPI contract. Five Vitest tests, five fixture
+  Playwright workflows and one live visual-review workflow passed. The
+  live browser check verified unchanged analytics. Ruff lint and format,
+  ESLint, production build and whitespace checks passed. The two unrelated
+  live workflows that save inspections or index documents were not run.
+
+### Phase 3 board and solder review follow-up on 2026-12-21
+
+- Added labeled assembly photos to training and preserved the original
+  artifacts. [Results and commands](screening.md) cover dataset provenance,
+  split checks, experiment settings and reproducible comparisons.
+- On 802 VisA images with designs withheld from fitting and calibration,
+  v2 improved offline accuracy from 49.6% to 57.4%. False alarms decreased
+  from 367 to 209 of 402 normal images. Misses increased from 37 to 133
+  of 400 anomalies. Neither version supports automated verdicts.
+- Selected 20 epochs for the v3 solder model. The heatmap peak landed in
+  a labeled box on 161/250 positive validation images, up from 154/250
+  at 10 epochs. On the supplemental test split, 401/686 images passed
+  input checks. V3 localized 174/255 scored positives by this measure.
+  It missed 356/400 VisA anomalies at the reference thresholds, so the
+  interface keeps solder review separate from board review.
+- Both reviews use temporary uploads. They neither save inspections nor
+  retrain models. PatchCore remains unchanged for supported views.
+- Passed 245 Python tests with isolated PostgreSQL, five Vitest tests,
+  five fixture Playwright workflows and one live Playwright workflow
+  checking both model IDs and unchanged inspection history. Ruff lint
+  and format, ESLint, the production build and whitespace checks passed.
+  Live workflows that save inspections or index documents were excluded.
+
+### Phase 3 V4 multi-scale review on 2026-12-21
+
+- Fitted a 20-epoch localization head over frozen DINOv2 Small features
+  from the 3,836 supplemental training files. Compared full-frame and
+  overlapping tiles with and without foreground masking. All 16 model
+  artifacts reproduced their cutoffs from source validation normals.
+  [Experiment methods, commands and results](screening.md#v4-dinov2-and-multi-scale-review)
+  document the pinned weights and versioned outputs.
+- Tiled V4 localized 197/250 validation positives versus 161/250 for V3.
+  Masking tied on this measure. Selected unmasked tiles for solder review
+  (`ae43574d0c5bea55`). On the supplemental test, 401/686 photos passed
+  the quality gate. Localization rose from 174 to 189 of 255 positives.
+  The reference cutoff missed 109 instead of 103. These remain manual
+  review tools, with V2 and PatchCore unchanged.
+- On the 802 held-out VisA photos, tiled V4 missed 252/400 anomalies and
+  flagged 63/402 normal boards. Foreground suppression hid 3.3% of marked
+  defect pixels on the optical design. Both findings limit general use.
+  All 12 fold evaluations were recorded in local MLflow. Unmasked tiled
+  CUDA p95 latency ranged from 244 to 266 ms across the three folds.
+- The API identifies the active profile and variant. The viewer explains
+  the tiled input and threshold limitations. No uploads enter training.
+  Phase 4 onboarding and M7 remain unstarted.
+- Passed 257 Python tests using isolated PostgreSQL and real CPU reviews,
+  five Vitest tests, five Playwright fixture workflows and the live board
+  and solder review workflow in Edge. The latter verified the configured
+  IDs and unchanged analytics. Other live workflows that save inspections
+  or index documents were excluded. Ruff lint and format, ESLint, production
+  build and Git whitespace checks passed.
+
+### Phase 3 automatic review and ensemble on 2026-12-21
+
+- Added one-upload routing. The four-view router saves only matched
+  PatchCore inspections. Unmatched photos get a temporary combined
+  heatmap and an agreement overlay. Users can inspect both member
+  results locally. Strict and individual modes remain in Advanced options.
+- Selected 10% V2 and 90% tiled V4 by localization on the separate
+  solder validation split. The ensemble localized 193/255 scored test
+  positives versus 189/255 for V4. The reference cutoff missed 96/255
+  and flagged 0/146 scored negatives. Quality checks rejected 285/686.
+  [Results and reproduction](screening.md#v2-and-v4-ensemble) cover the
+  limitations of the benchmark. No automatic verdict is issued.
+- Evaluated 802 VisA photos in three matching design exclusions and
+  logged the runs to local MLflow. The ensemble flagged 39/402 normal
+  photos and missed 252/400 anomalies. CUDA p95 ranged from 278 to 317 ms.
+- Passed all 278 Python tests with isolated PostgreSQL, real CPU routing
+  and ensemble inference. Five Vitest tests, six Playwright fixtures
+  and one live Edge workflow passed. The live review verified model IDs,
+  the agreement preview and unchanged analytics. Live workflows that
+  save inspections or index documents were excluded. Ruff lint and format,
+  ESLint, production build and Git whitespace checks passed.
+- Phase 4 and M7 remain unstarted.

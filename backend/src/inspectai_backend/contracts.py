@@ -17,6 +17,7 @@ Question = Annotated[
 DocumentId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Classification = Literal["normal", "anomalous"]
 BoardCategory = Literal["pcb1", "pcb2", "pcb3", "pcb4"]
+ReviewMode = Literal["board", "solder", "ensemble"]
 EvidenceStatus = Literal["inspection_only", "grounded", "abstained", "unavailable"]
 InspectionFile = Literal["image", "overlay", "heatmap", "mask"]
 
@@ -31,6 +32,42 @@ class ModelInfo(BaseModel):
     image_threshold: float
     pixel_threshold: float
     score_semantics: str
+
+
+class ReviewLayer(BaseModel):
+    """One response and its bounded previews in the original photo coordinates."""
+
+    model_id: str
+    mode: ReviewMode
+    profile: str
+    variant: str | None = None
+    score: float
+    reference_threshold: float
+    pixel_threshold: float
+    highlighted_pixels: int
+    latency_ms: float
+    heatmap_png: str
+    mask_png: str
+
+
+class EnsembleDetails(BaseModel):
+    """Original layers and exact intersection of their source-space masks."""
+
+    board: ReviewLayer
+    solder: ReviewLayer
+    board_weight: float = Field(gt=0, lt=1)
+    agreement_pixels: int = Field(ge=0)
+    agreement_png: str
+
+
+class VisualReview(ReviewLayer):
+    """Temporary manual-review evidence without an inspection verdict."""
+
+    review_only: Literal[True] = True
+    width: int
+    height: int
+    original_jpeg: str
+    ensemble: EnsembleDetails | None = None
 
 
 class InspectionResult(BaseModel):

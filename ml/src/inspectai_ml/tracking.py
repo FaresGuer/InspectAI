@@ -5,7 +5,14 @@ import os
 from pathlib import Path
 
 
-def log_evaluation(tracking_root: Path, model: Path, output: Path, report: dict) -> str:
+def log_evaluation(
+    tracking_root: Path,
+    model: Path,
+    output: Path,
+    report: dict,
+    *,
+    members: dict[str, Path] | None = None,
+) -> str:
     """Log one completed comparison run without starting a server."""
     os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
     from mlflow import MlflowClient
@@ -14,6 +21,8 @@ def log_evaluation(tracking_root: Path, model: Path, output: Path, report: dict)
     root.mkdir(parents=True, exist_ok=True)
     client = MlflowClient(tracking_uri=f"sqlite:///{(root / 'tracking.db').as_posix()}")
     name = f"InspectAI VisA {report.get('category', 'pcb1')} M3"
+    if "held_out_views" in report:
+        name = "InspectAI VisA design-held-out screening"
     experiment = client.get_experiment_by_name(name)
     experiment_id = (
         experiment.experiment_id
@@ -42,9 +51,21 @@ def log_evaluation(tracking_root: Path, model: Path, output: Path, report: dict)
                     "checkpoint_bytes",
                 )
             },
-            "checkpoint_sha256": metadata["checkpoint_sha256"],
         }
+        if members:
+            params.update(
+                {
+                    f"{key}_sha256": digest
+                    for key, digest in metadata["member_checksums"].items()
+                }
+            )
+            client.log_artifact(
+                run_id, str(model / "metadata.json"), artifact_path="model"
+            )
+        else:
+            params["checkpoint_sha256"] = metadata["checkpoint_sha256"]
         for field in (
+            "source_fingerprints",
             "epochs",
             "optimizer",
             "learning_rate",
@@ -63,8 +84,13 @@ def log_evaluation(tracking_root: Path, model: Path, output: Path, report: dict)
                     client.log_metric(run_id, f"{group}.{key}", value)
         for path in (output / "metrics.json", output / "predictions.json"):
             client.log_artifact(run_id, str(path))
-        for filename in ("model.pt", "metadata.json", "calibration.json"):
-            client.log_artifact(run_id, str(model / filename), artifact_path="model")
+        for name, directory in (members or {"": model}).items():
+            for filename in ("model.pt", "metadata.json", "calibration.json"):
+                client.log_artifact(
+                    run_id,
+                    str(directory / filename),
+                    artifact_path=f"model/{name}" if name else "model",
+                )
     except Exception:
         client.set_terminated(run_id, status="FAILED")
         raise

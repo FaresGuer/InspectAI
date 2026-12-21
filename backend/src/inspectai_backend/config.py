@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     max_image_pixels: int = Field(12_000_000, ge=1, le=24_000_000)
     ml_artifact_dir: Path = Path("artifacts/m2/patchcore-v1")
     ml_board_models_dir: Path | None = None
+    ml_screening_dir: Path = Path("artifacts/screening/v1/all")
+    ml_solder_dir: Path = Path("artifacts/screening/v3-20/all")
     ml_device: Literal["auto", "cpu", "cuda"] = "auto"
     api_qdrant_path: Path = Path("artifacts/m5/qdrant")
 

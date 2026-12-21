@@ -186,10 +186,17 @@ Linux commands, dependency maintenance, environment findings and limitations.
 
 ## Model performance
 
+[Experimental visual review](docs/screening.md) now combines the V2 board
+and V4 solder models for unmatched uploads. The combined heatmap peaked
+inside an annotated box on 193 of 255 scored positive solder photos, up
+from 189 for V4 alone. Quality checks rejected 285 of 686 test photos.
+Reviews require manual examination and stay out of inspection history.
+
 [Automatic PCB selection](docs/boards.md) supports four VisA views using
 separate PatchCore models. All 802 held-out photos matched their correct
 view. Visual anomaly decisions were 91.5% accurate, with 40 missed anomalies
-and 28 false alarms. Unmatched or ambiguous uploads request a retake.
+and 28 false alarms. The strict endpoint requests a retake for unmatched
+or ambiguous uploads. Automatic inspection offers temporary review instead.
 Accuracy on unfamiliar PCB designs and phone cameras remains unknown.
 
 The [lighting-normalized PatchCore profile](docs/models.md#lighting-normalized-pcb1-patchcore)

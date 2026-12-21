@@ -1,6 +1,6 @@
 import type {
   ActivityDay, ChatAnswer, ChatRequest, DocumentRecord, Inspection, InspectionDetail,
-  Model, Report, SourceKind, Summary,
+  Model, Report, SourceKind, Summary, VisualReview,
 } from './types'
 
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
@@ -60,15 +60,25 @@ export const api = {
   health: (signal?: AbortSignal) => value<{ status: 'ok' }>('/health', { signal }),
   summary: (signal?: AbortSignal) => value<Summary>('/analytics/summary', { signal }),
   activity: (signal?: AbortSignal) => value<ActivityDay[]>('/analytics/activity?days=7', { signal }),
-  models: (signal?: AbortSignal) => value<Model[]>('/models', { signal }),
+  models: async (signal?: AbortSignal) => {
+    // Let React cancel a discarded mount before starting an exclusive model load.
+    await Promise.resolve()
+    signal?.throwIfAborted()
+    return value<Model[]>('/models', { signal })
+  },
   inspections: (limit = 20, offset = 0, signal?: AbortSignal) =>
     value<Inspection[]>(`/inspections?${pagination(limit, offset)}`, { signal }),
   inspection: (id: string, signal?: AbortSignal) =>
     value<InspectionDetail>(`/inspections/${idPath(id)}`, { signal }),
-  inspect: (file: File) => {
+  review: (file: File, mode: VisualReview['mode']) => {
     const body = new FormData()
     body.set('file', file)
-    return value<Inspection>('/inspections', { method: 'POST', body })
+    return value<VisualReview>(mode === 'board' ? '/visual-review' : `/visual-review?mode=${mode}`, { method: 'POST', body })
+  },
+  inspect: (file: File, automatic = false) => {
+    const body = new FormData()
+    body.set('file', file)
+    return value<Inspection | VisualReview>(automatic ? '/inspections/auto' : '/inspections', { method: 'POST', body })
   },
   report: (id: string, question: string, sourceKind: SourceKind) =>
     value<Report>(`/inspections/${idPath(id)}/report`, json({

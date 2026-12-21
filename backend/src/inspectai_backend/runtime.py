@@ -1,5 +1,6 @@
 """Lazy adapters for the independently usable vision and RAG engines."""
 
+import base64
 from _thread import LockType
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -9,7 +10,13 @@ from threading import Lock
 from typing import TYPE_CHECKING
 
 from inspectai_backend.config import Settings
-from inspectai_backend.contracts import ModelInfo
+from inspectai_backend.contracts import (
+    EnsembleDetails,
+    ModelInfo,
+    ReviewLayer,
+    ReviewMode,
+    VisualReview,
+)
 from inspectai_backend.uploads import ApiError
 from inspectai_rag.config import RagSettings
 from inspectai_rag.contracts import (
@@ -20,8 +27,9 @@ from inspectai_rag.contracts import (
 )
 
 if TYPE_CHECKING:
-    from inspectai_ml.inference import InferenceEngine
+    from inspectai_ml.inference import InferenceEngine, Prediction
     from inspectai_ml.routing import BoardRouter
+    from inspectai_ml.screening import ScreeningEngine
     from inspectai_rag.embeddings import SentenceEmbedder
     from inspectai_rag.index import DocumentIndex, Evidence
 
@@ -45,6 +53,105 @@ class VisionRuntime:
         self.lock = Lock()
         self._engine: InferenceEngine | None = None
         self._router: BoardRouter | None = None
+        self._screening: dict[ReviewMode, ScreeningEngine] = {}
+
+    def _reviewer(self, mode: ReviewMode) -> "ScreeningEngine":
+        from inspectai_ml.screening import FRAME, ScreeningEngine
+        from inspectai_ml.screening_tiles import DINO
+
+        if mode not in self._screening:
+            directory = (
+                self.settings.ml_solder_dir
+                if mode == "solder"
+                else self.settings.ml_screening_dir
+            )
+            engine = ScreeningEngine(directory, self.settings.ml_device)
+            if (engine.model.profile in (FRAME, DINO)) != (mode == "solder"):
+                raise ValueError("Incorrect review model for this mode")
+            self._screening[mode] = engine
+        return self._screening[mode]
+
+    def visual_review(self, image: Path, mode: ReviewMode) -> VisualReview:
+        """Render bounded previews in a common frame, even for EXIF-tagged photos."""
+        import cv2
+        import numpy as np
+
+        from inspectai_ml.dataset import CATEGORIES, _read_image
+        from inspectai_ml.screening import UnusablePhoto
+        from inspectai_ml.screening_ensemble import PROFILE, ScreeningEnsemble
+
+        rgb = _read_image(image)
+        ensemble = None
+        try:
+            if mode == "ensemble":
+                ensemble = ScreeningEnsemble(
+                    self._reviewer("board"), self._reviewer("solder")
+                )
+                if ensemble.config["sources"] != list(CATEGORIES):
+                    raise ValueError("Serving requires all-view models")
+                result, board, solder = ensemble.review(rgb)
+            else:
+                result = self._reviewer(mode).predict_rgb(rgb)
+        except UnusablePhoto as error:
+            raise ApiError(422, "unusable_photo", str(error)) from error
+
+        def encode(extension: str, array: np.ndarray) -> str:
+            ok, buffer = cv2.imencode(extension, array)
+            if not ok:
+                raise ValueError("Screening preview unavailable")
+            return base64.b64encode(buffer).decode("ascii")
+
+        height, width = result.mask.shape
+        scale = min(1.0, 1024 / max(height, width))
+        size = (round(width * scale), round(height * scale))
+        photo = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+
+        def encode_mask(mask: np.ndarray) -> str:
+            preview = cv2.resize(
+                mask.astype(np.float32), size, interpolation=cv2.INTER_AREA
+            )
+            return encode(".png", (preview > 0).astype(np.uint8) * 255)
+
+        def layer(pred: "Prediction", kind: ReviewMode) -> ReviewLayer:
+            config = (
+                {"profile": PROFILE}
+                if kind == "ensemble"
+                else self._screening[kind].metadata["config"]
+            )
+            scores = cv2.resize(pred.anomaly_map, size, interpolation=cv2.INTER_AREA)
+            intensity = np.clip(scores * (127.5 / pred.pixel_threshold), 0, 255)
+            heat = cv2.applyColorMap(intensity.astype(np.uint8), cv2.COLORMAP_TURBO)
+            return ReviewLayer(
+                mode=kind,
+                profile=config["profile"],
+                variant=config.get("variant"),
+                model_id=pred.model_id,
+                score=pred.anomaly_score,
+                reference_threshold=pred.image_threshold,
+                pixel_threshold=pred.pixel_threshold,
+                highlighted_pixels=int(pred.mask.sum()),
+                latency_ms=pred.latency_ms,
+                heatmap_png=encode(".png", heat),
+                mask_png=encode_mask(pred.mask),
+            )
+
+        details = None
+        if ensemble is not None:
+            agreement = board.mask & solder.mask
+            details = EnsembleDetails(
+                board=layer(board, "board"),
+                solder=layer(solder, "solder"),
+                board_weight=ensemble.board_weight,
+                agreement_pixels=int(agreement.sum()),
+                agreement_png=encode_mask(agreement),
+            )
+        return VisualReview(
+            **layer(result, mode).model_dump(),
+            ensemble=details,
+            width=width,
+            height=height,
+            original_jpeg=encode(".jpg", cv2.cvtColor(photo, cv2.COLOR_RGB2BGR)),
+        )
 
     def engine(self) -> "InferenceEngine":
         """Load the configured model on first use."""

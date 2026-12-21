@@ -41,6 +41,8 @@ def test_openapi_contract() -> None:
     assert set(schema["paths"]) == {
         "/api/v1/health",
         "/api/v1/models",
+        "/api/v1/visual-review",
+        "/api/v1/inspections/auto",
         "/api/v1/inspections",
         "/api/v1/inspections/{inspection_id}",
         "/api/v1/inspections/{inspection_id}/files/{kind}",

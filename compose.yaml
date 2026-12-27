@@ -1,0 +1,106 @@
+name: inspectai
+
+x-model: &model
+  type: bind
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: inspectai
+      POSTGRES_USER: inspectai
+      POSTGRES_PASSWORD: ${INSPECTAI_DB_PASSWORD:?Set a private Compose database password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "inspectai", "-d", "inspectai"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  api:
+    image: inspectai-api:m7-cpu
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD: ${INSPECTAI_DB_PASSWORD:?Set a private Compose database password}
+      UPLOAD_DIR: /state/uploads
+      API_QDRANT_PATH: /state/qdrant
+      ML_DEVICE: cpu
+      ML_ARTIFACT_DIR: /models/pcb1
+      ML_BOARD_MODELS_DIR: /models
+      ML_SCREENING_DIR: /models/v2
+      ML_SOLDER_DIR: /models/v4
+      EMBEDDING_MODEL_DIR: /models/embeddings
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+    volumes:
+      - uploads:/state/uploads
+      - qdrant:/state/qdrant
+      - <<: *model
+        source: ./artifacts/pcb1-aligned/v2
+        target: /models/pcb1
+      - <<: *model
+        source: ./artifacts/boards/pcb2
+        target: /models/pcb2
+      - <<: *model
+        source: ./artifacts/boards/pcb3
+        target: /models/pcb3
+      - <<: *model
+        source: ./artifacts/boards/pcb4
+        target: /models/pcb4
+      - <<: *model
+        source: ./artifacts/screening/v2/all
+        target: /models/v2
+      - <<: *model
+        source: ./artifacts/screening/v4/tiles/all
+        target: /models/v4
+      - <<: *model
+        source: ./artifacts/m4/models/bge-small-en-v1.5
+        target: /models/embeddings
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/analytics/summary', timeout=5).close()"]
+      interval: 10s
+      timeout: 8s
+      start_period: 30s
+      retries: 10
+
+  web:
+    image: inspectai-web:m7
+    build: ./frontend
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${INSPECTAI_WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama:0.15.6
+    profiles: [llm]
+    network_mode: service:api
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+volumes:
+  postgres:
+  uploads:
+  qdrant:
+  ollama:

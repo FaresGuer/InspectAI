@@ -1,0 +1,87 @@
+name: InspectAI checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: inspectai_test
+          POSTGRES_USER: inspectai
+          POSTGRES_PASSWORD: ${{ github.run_id }}-test
+        ports:
+          - 127.0.0.1:15432:5432
+        options: >-
+          --health-cmd "pg_isready -U inspectai -d inspectai_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "15432"
+      POSTGRES_DB: inspectai_test
+      POSTGRES_USER: inspectai
+      POSTGRES_PASSWORD: ${{ github.run_id }}-test
+      INSPECTAI_TEST_POSTGRES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-*.lock
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.10.0+cpu torchvision==0.25.0+cpu
+          python -m pip install -c requirements-dev.lock -c requirements-ml.lock -c requirements-rag.lock -c requirements-tracking.lock -c requirements-adapter.lock -c requirements-onnx.lock -e ".[dev,data,notebooks,ml,rag,tracking,adapter,onnx]" opencv-python-headless
+          python -m pip check
+      - run: ruff check . && ruff format --check .
+      - run: alembic -c backend/alembic.ini upgrade head
+      - run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- e2e/workflows.spec.ts
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INSPECTAI_DB_PASSWORD: ${{ github.run_id }}-isolated
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.yaml -f compose.gpu.yaml --profile llm config --quiet
+      - name: Start CPU stack without private model weights
+        run: |
+          mkdir -p artifacts/{pcb1-aligned/v2,boards/pcb{2,3,4},screening/v2/all,screening/v4/tiles/all,m4/models/bge-small-en-v1.5}
+          docker compose up -d --build --wait --wait-timeout 180
+      - name: Verify the SPA, reverse proxy and migrated database
+        run: |
+          curl -fsS http://127.0.0.1:8080/new-inspection | grep 'id="root"'
+          curl -fsS http://127.0.0.1:8080/api/v1/health | jq -e '.status == "ok"'
+          curl -fsS http://127.0.0.1:8080/api/v1/analytics/summary | jq -e '.total_inspections == 0'
+      - if: failure()
+        run: docker compose logs --tail 80
+      - if: always()
+        run: docker compose stop

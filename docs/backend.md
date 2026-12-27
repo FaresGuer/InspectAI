@@ -97,7 +97,9 @@ database, model artifacts, and Ollama.
 
 ## Automatic inspection
 
-The web interface posts one multipart `file` to `POST /api/v1/inspections/auto`.
+The web interface uses `POST /api/v1/inspections` for **Supported boards**
+and `POST /api/v1/visual-review?mode=ensemble` for **Unsupported boards**.
+API clients can still submit a multipart `file` to `POST /api/v1/inspections/auto`.
 With the four-view router enabled, a unique match returns HTTP 201 with the
 same saved inspection as the strict endpoint. Zero or multiple matches
 produce HTTP 200 with a temporary ensemble review. Without a configured

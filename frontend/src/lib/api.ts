@@ -70,15 +70,15 @@ export const api = {
     value<Inspection[]>(`/inspections?${pagination(limit, offset)}`, { signal }),
   inspection: (id: string, signal?: AbortSignal) =>
     value<InspectionDetail>(`/inspections/${idPath(id)}`, { signal }),
-  review: (file: File, mode: VisualReview['mode']) => {
+  review: (file: File) => {
     const body = new FormData()
     body.set('file', file)
-    return value<VisualReview>(mode === 'board' ? '/visual-review' : `/visual-review?mode=${mode}`, { method: 'POST', body })
+    return value<VisualReview>('/visual-review?mode=ensemble', { method: 'POST', body })
   },
-  inspect: (file: File, automatic = false) => {
+  inspect: (file: File) => {
     const body = new FormData()
     body.set('file', file)
-    return value<Inspection | VisualReview>(automatic ? '/inspections/auto' : '/inspections', { method: 'POST', body })
+    return value<Inspection>('/inspections', { method: 'POST', body })
   },
   report: (id: string, question: string, sourceKind: SourceKind) =>
     value<Report>(`/inspections/${idPath(id)}/report`, json({

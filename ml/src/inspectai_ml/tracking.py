@@ -3,6 +3,27 @@
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from mlflow import MlflowClient
+
+
+def local_experiment(tracking_root: Path, name: str) -> tuple["MlflowClient", str]:
+    """Find or create an experiment with local SQLite and filesystem storage."""
+    os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
+    from mlflow import MlflowClient
+
+    root = tracking_root.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    client = MlflowClient(tracking_uri=f"sqlite:///{(root / 'tracking.db').as_posix()}")
+    experiment = client.get_experiment_by_name(name)
+    experiment_id = (
+        experiment.experiment_id
+        if experiment
+        else client.create_experiment(name, artifact_location=(root / "runs").as_uri())
+    )
+    return client, experiment_id
 
 
 def log_evaluation(
@@ -14,21 +35,10 @@ def log_evaluation(
     members: dict[str, Path] | None = None,
 ) -> str:
     """Log one completed comparison run without starting a server."""
-    os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
-    from mlflow import MlflowClient
-
-    root = tracking_root.resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    client = MlflowClient(tracking_uri=f"sqlite:///{(root / 'tracking.db').as_posix()}")
     name = f"InspectAI VisA {report.get('category', 'pcb1')} M3"
     if "held_out_views" in report:
         name = "InspectAI VisA design-held-out screening"
-    experiment = client.get_experiment_by_name(name)
-    experiment_id = (
-        experiment.experiment_id
-        if experiment
-        else client.create_experiment(name, artifact_location=(root / "runs").as_uri())
-    )
+    client, experiment_id = local_experiment(tracking_root, name)
     run = client.create_run(
         experiment_id, run_name=f"{report['algorithm']}-{report['device']}"
     )

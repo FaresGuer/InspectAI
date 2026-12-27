@@ -31,21 +31,21 @@ starting Vite. On other platforms, run the same commands with `npm`.
 - **Dashboard** shows lifetime counts, observed anomaly rate, average
   inference latency and seven UTC days of inspection activity from
   PostgreSQL. Recent inspections link to their saved evidence.
-- **New Inspection** accepts JPEG and PNG images. It reads supported views
-  from the API. In [automatic mode](boards.md) the result and history show
-  the selected view. An unmatched or ambiguous upload stays on the form
-  with a temporary combined heatmap and retake guidance. Results include the
+- **New Inspection** accepts JPEG and PNG images. Choose one of two modes.
+  Switching modes preserves the selected photo and clears any previous
+  review or error.
+- **Supported boards** is selected by default. [Automatic board identification](boards.md)
+  selects a known view for PatchCore. A unique match produces a saved
+  inspection. Unmatched or ambiguous uploads prompt a retake. Results include the
   original, heatmap, mask, adjustable overlay, decision thresholds and
   measured inference latency. Generate a saved inspection report and
   optionally ask a document question with it. Anomalous results include
   guidance to review the image for capture or board differences.
-- **Agreement** shows where the two models independently exceeded their
+- **Unsupported boards** sends one upload directly to the [V2 and V4 ensemble](screening.md).
+  The temporary review includes a heatmap, overlay and mask, with no
+  verdict, report or saved history.
+  **Agreement** shows where the two models independently exceeded their
   pixel thresholds. **Compare model results** switches layers locally.
-  **Advanced options** includes strict PatchCore, combined review and both
-  [individual detectors](screening.md). The temporary result includes a heatmap,
-  overlay and mask, with no verdict, report or saved history. V4 solder
-  results identify the full-frame or tiled input and warn about background
-  suppression when that variant is selected.
 - **Inspection History** lists saved scans by creation time and opens the
   latest persisted report alongside each scan.
 - **AI Copilot** scopes questions to a source type and optionally a document
@@ -62,6 +62,9 @@ starting Vite. On other platforms, run the same commands with `npm`.
 
 ## Verify
 
+See the [portfolio walkthrough](portfolio.md) for the isolated live suite,
+screenshots and captioned recording.
+
 ```powershell
 npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend run build
@@ -77,7 +80,7 @@ PostgreSQL, the local model artifacts and Ollama ready. Set `INSPECTAI_LIVE=1`
 and `INSPECTAI_TEST_IMAGE` to an absolute path to a real PCB image. The live
 test uploads the image and saves a report to that instance.
 
-To check both temporary reviews without saving an inspection, use the
+To check both layers of a single combined review without saving an inspection, use the
 following filter with the live variables above. Set the model IDs from
 your local all-view metadata. The IDs below refer to the recorded runs.
 
@@ -85,7 +88,6 @@ your local all-view metadata. The IDs below refer to the recorded runs.
 $env:INSPECTAI_TEST_SCREENING_ID='1c508b270c9747df'
 $env:INSPECTAI_TEST_SOLDER_ID='ae43574d0c5bea55'
 $env:INSPECTAI_TEST_ENSEMBLE_ID='bb3efc3f7043139c'
-$env:INSPECTAI_TEST_V4='1'
 npm.cmd --prefix frontend run test:e2e -- e2e/live.spec.ts -g "real temporary visual review"
 ```
 

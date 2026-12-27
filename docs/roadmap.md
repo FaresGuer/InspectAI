@@ -2,20 +2,22 @@
 
 ## Current milestone
 
-M6 — Frontend
+M8 — Final Audit and Portfolio · Complete locally on 2026-12-27
 
-M0 through M3 are complete. The three models were evaluated on the official
-pcb1 test split and tracked in local MLflow. PatchCore is the deployment
-candidate. M4 and M5 are complete. M6 connects the inspection and document
-workflows to a verified local web interface.
+M0–M8 are complete for the local MVP. See the [portfolio](portfolio.md),
+[model card](model_card.md) and [evaluation report](evaluation_report.md).
+The M8 CPU replay reproduced the four-view CUDA routing and confusion
+counts. The active PyTorch configuration classified 734/802 VisA photos
+correctly. The [deployment guide](deployment.md) covers setup and limits.
 
 The [pcb1 alignment](evaluation.md#aligned-patchcore-follow-up),
 [camera variation](evaluation.md#camera-variation-follow-up) and
 [automatic selection for four PCB views](boards.md) follow-ups are complete.
-[Phase 3 visual review](screening.md) combines V2 and tiled DINOv2 V4
-when a photo has no unique supported layout match. Reliable
-automatic decisions on unfamiliar designs remain unresolved. Phase 4
-custom board onboarding and M7 remain unstarted.
+New Inspection offers **Supported boards** for PatchCore and
+**Unsupported boards** for [Phase 3 visual review](screening.md) with
+V2 and tiled DINOv2 V4 together. Reliable automatic decisions on
+unfamiliar designs remain unresolved. Phase 4
+custom board onboarding remains unstarted.
 
 ## Project milestones
 
@@ -188,36 +190,39 @@ See the [frontend guide](frontend.md) for local startup and verification.
 
 ### M7 — Deployment and Optimization
 
-Status: Not started
+Status: Complete for local CPU deployment. PyTorch retained after validation.
 
-- [ ] Create Dockerfiles.
-- [ ] Configure Docker Compose.
-- [ ] Configure persistent volumes.
-- [ ] Configure GitHub Actions.
-- [ ] Attempt compatible model export.
-- [ ] Validate optimized inference.
-- [ ] Benchmark performance.
-- [ ] Document deployment commands.
+- [x] Create Dockerfiles.
+- [x] Configure Docker Compose.
+- [x] Configure persistent volumes.
+- [x] Configure GitHub Actions.
+- [x] Attempt compatible model export.
+- [x] Validate optimized inference. Four mask pixels differed, keeping PyTorch.
+- [x] Benchmark performance.
+- [x] Document deployment commands.
 
 Acceptance criteria:
 
 The application can be deployed reproducibly and
 verified through automated checks.
 
+See the [deployment guide](deployment.md) for the CPU stack, optional
+GPU and Ollama configurations, verification and export results.
+
 ### M8 — Final Audit and Portfolio
 
-Status: Not started
+Status: Complete for local portfolio presentation, 2026-12-27.
 
-- [ ] Audit repository quality.
-- [ ] Resolve verified bugs.
-- [ ] Run complete test suite.
-- [ ] Finalize architecture documentation.
-- [ ] Create model card.
-- [ ] Publish evaluation report.
-- [ ] Update README with actual results.
-- [ ] Capture application screenshots.
-- [ ] Record demonstration video.
-- [ ] Prepare quantified CV descriptions.
+- [x] Audit repository quality.
+- [x] Resolve verified bugs.
+- [x] Run complete test suite.
+- [x] Finalize [architecture documentation](architecture.md).
+- [x] Create [model card](model_card.md).
+- [x] Publish [evaluation report](evaluation_report.md) in the workspace.
+- [x] Update [README](../README.md) with actual results.
+- [x] Capture six application screenshots.
+- [x] Record a captioned demonstration video.
+- [x] Prepare [quantified CV descriptions](portfolio.md#cv-descriptions).
 
 Acceptance criteria:
 
@@ -849,3 +854,74 @@ All 162 tests passed, along with Ruff and the dependency check.
   save inspections or index documents were excluded. Ruff lint and format,
   ESLint, production build and Git whitespace checks passed.
 - Phase 4 and M7 remain unstarted.
+
+### Phase 3 inspection mode selection on 2026-12-27
+
+- Restored two visible mode buttons. Supported boards is the default and
+  uses strict PatchCore matching. A failed match leaves the photo selected
+  so the user can choose Unsupported boards without selecting it again.
+- Unsupported boards requests one temporary V2 and V4 review. The combined
+  heatmap, agreement overlay and individual layers share the same upload.
+  Switching modes clears prior results and errors. The backend endpoints,
+  model weights and fusion settings are unchanged.
+- ESLint, production build, five Vitest tests, six Playwright fixture
+  workflows and one live Edge review passed. The fixture checks cover
+  both modes, a failed layout match, a failed review and a 360 px viewport.
+  The live check verified both member IDs and the ensemble ID, a single
+  upload, and unchanged analytics. Live inspection saves and document
+  indexing were outside this frontend change.
+
+### M7 deployment and optimization on 2026-12-27
+
+- Built Linux CPU API and nginx images on Docker Desktop with WSL 2.
+  Started an isolated Compose project with PostgreSQL 17, automatic
+  migrations and separate volumes for PostgreSQL, uploads and Qdrant.
+  Only the web port was published, on 127.0.0.1. The native database and
+  local model files were unchanged.
+- Loaded all four supported models. Two Edge workflows against the
+  production web build passed, covering the V2 and V4 review and a
+  saved PCB1 inspection with a report. Indexed a synthetic one-page PDF.
+  After a stop and start, verified the report, original image, overlay,
+  heatmap, mask, document record and its Qdrant vector. With Ollama off,
+  the scoped copilot request returned 503 and inspections remained usable.
+- All 280 Python tests passed with isolated PostgreSQL and real CPU models.
+  Ruff lint and format, dependency checks, ESLint, production build,
+  five Vitest tests and six Playwright fixture workflows passed.
+  The GitHub Actions workflow covers Python, frontend and CPU deployment.
+  Hosted execution is unverified. The GPU override and optional Ollama
+  profile passed Compose configuration validation only.
+- Exported the PCB1 ResNet feature extractor and logged the comparison to
+  local MLflow. On the same 40 timed validation images, CPU medians were
+  87.35 ms for PyTorch and 63.49 ms for the ONNX backbone. All 200 test
+  decisions agreed. Four of 300,456,000 binary mask pixels differed.
+  The comparison exited nonzero as designed. PyTorch remains active.
+  See [deployment and benchmark instructions](deployment.md).
+- M8 and custom board onboarding remain unstarted.
+
+### M8 final audit and portfolio — 2026-12-27
+
+- Updated `README.md`, `docs/architecture.md`, `docs/evaluation.md`,
+  `docs/frontend.md` and the roadmap. Added `docs/model_card.md`,
+  `docs/evaluation_report.md` and `docs/portfolio.md` with thresholds,
+  measured results, limitations, test commands and CV descriptions.
+- Reproduced the agreement overlay error in Edge. Updated
+  `frontend/src/pages/inspection.tsx` to isolate failures by image layer.
+  The regression in `frontend/e2e/workflows.spec.ts` confirms the original
+  and heatmap remain available.
+- All 280 Pytest tests passed with an isolated PostgreSQL instance and
+  local CPU models. Five Vitest and nine Playwright tests passed, including
+  three live workflows against a dedicated API and host Ollama. No skips.
+  Ruff lint and format, dependency checks, ESLint, production build and
+  Git whitespace checks passed.
+- Verified four model identities, digests, manifests, partition boundaries
+  and all 802 saved test predictions. Replayed all images on CPU. Correct
+  routes 802/802, TP 360, TN 374, FP 28, FN 40. CPU latency including routing
+  was 75.63 ms median and 90.30 ms p95. No models were retrained.
+- Added `frontend/portfolio.mjs` and `frontend/portfolio.html`. Captured
+  six PNGs and a 61.56-second silent captioned WebM using VisA images and a
+  synthetic PDF. Verified 1,539 decoded frames, offline playback, 390 px
+  and 1440 px layouts and all eight file digests in the ignored
+  `artifacts/m8/InspectAI-portfolio.zip`.
+- Local acceptance is complete. Hosted CI, GPU containers and the optional
+  Ollama container remain unverified. Unfamiliar designs require manual
+  review. No commit, push or external publication was performed.

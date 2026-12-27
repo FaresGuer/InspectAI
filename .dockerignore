@@ -1,0 +1,16 @@
+**
+!README.md
+!pyproject.toml
+!requirements-dev.lock
+!requirements-ml.lock
+!requirements-rag.lock
+!backend/src/**
+!backend/alembic.ini
+!backend/migrations/**
+!ml/src/**
+!rag/src/**
+**/__pycache__
+**/*.egg-info
+**/.env*
+**/*.key
+**/*.pem

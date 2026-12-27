@@ -17,11 +17,11 @@ export function NewInspectionPage() {
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState<'auto' | 'supported' | VisualReview['mode']>('auto')
-  const experimental = mode !== 'supported' && mode !== 'auto'
+  const [mode, setMode] = useState<'supported' | 'ensemble'>('supported')
   const [review, setReview] = useState<VisualReview | null>(null)
 
   function changeMode(next: typeof mode) {
+    if (next === mode) return
     setMode(next)
     setError('')
     setReview(null)
@@ -54,13 +54,12 @@ export function NewInspectionPage() {
     setError('')
     setReview(null)
     try {
-      if (experimental) {
-        setReview(await api.review(file, mode))
+      if (mode === 'ensemble') {
+        setReview(await api.review(file))
         return
       }
-      const result = await api.inspect(file, mode === 'auto')
-      if ('review_only' in result) setReview(result)
-      else navigate(`/inspections/${result.id}`)
+      const result = await api.inspect(file)
+      navigate(`/inspections/${result.id}`)
     } catch (failure) {
       setError(errorText(failure))
     } finally {
@@ -72,29 +71,15 @@ export function NewInspectionPage() {
     <PageHeading title="New inspection" subtitle="Upload a PCB image to score anomalies and visualize affected regions." />
     <div className="inspection-split">
       <Card className="p-6">
-        <div className="section-heading"><h2>Board image</h2><p>{mode === 'solder'
-          ? 'Show the solder joints and surrounding components in focus under even lighting.'
-          : 'Photograph one board straight on. Include all edges and connectors on a contrasting surface.'}</p></div>
-        {mode === 'auto' && <p className="muted mb-4 text-sm">Recognized boards get a saved inspection. If there’s no unique match, two models provide a temporary visual review without a verdict.</p>}
-        <details className="mb-4">
-          <summary className="cursor-pointer text-sm font-semibold">Advanced options{mode !== 'auto' && ' · Manual selection'}</summary>
-          <div className="segmented mt-2" role="group" aria-label="Inspection mode">
-            <button type="button" disabled={busy} aria-pressed={mode === 'auto'} onClick={() => changeMode('auto')}>Automatic</button>
-            <button type="button" disabled={busy} aria-pressed={mode === 'supported'} onClick={() => changeMode('supported')}>Supported boards</button>
-            <button type="button" disabled={busy} aria-pressed={mode === 'ensemble'} onClick={() => changeMode('ensemble')}>Combined review</button>
-            <button type="button" disabled={busy} aria-pressed={mode === 'board'} onClick={() => changeMode('board')}>Other boards · V2</button>
-            <button type="button" disabled={busy} aria-pressed={mode === 'solder'} onClick={() => changeMode('solder')}>Solder review</button>
-          </div>
-        </details>
-        {experimental ? <div className="section-heading">
-          <strong>Experimental visual review</strong>
-          <p>Review the entire photo yourself. No verdict or history entry is saved.</p>
-          {mode === 'ensemble'
-            ? <p>Compare the board and solder heatmaps, including areas both models highlight.</p>
-            : mode === 'solder'
-            ? <p>Use the heatmap to locate areas for a closer look. A clear mask cannot confirm that a joint is healthy.</p>
-            : <p>In tests on unseen designs, v2 flagged 209 of 402 normal photos and missed 133 of 400 anomalies.
-              Check areas without highlights too.</p>}
+        <div className="section-heading"><h2>Board image</h2><p>Photograph one board straight on in even light. Keep edges and connectors in focus.</p></div>
+        <div className="segmented inspection-modes mb-4" role="group" aria-label="Inspection mode">
+          <button type="button" disabled={busy} aria-pressed={mode === 'supported'} onClick={() => changeMode('supported')}>Supported boards</button>
+          <button type="button" disabled={busy} aria-pressed={mode === 'ensemble'} onClick={() => changeMode('ensemble')}>Unsupported boards</button>
+        </div>
+        {mode === 'ensemble' ? <div className="section-heading">
+          <strong>Combined visual review</strong>
+          <p>V2 checks the board and V4 checks solder details. Their combined heatmap is for manual review. No verdict or history entry is saved.</p>
+          {models.loading && <Pending label="Preparing inspection models…" />}
         </div> : <>
           {models.loading && <Pending label="Loading supported board views…" />}
           {models.error && <Failure message={models.error} retry={models.retry} />}
@@ -109,13 +94,13 @@ export function NewInspectionPage() {
           <FilePicker label="Choose a PCB image" description="Drag and drop a JPEG or PNG here."
             accept="image/jpeg,image/png,.jpg,.jpeg,.png" file={file} choose={choose} disabled={busy} />
           {error && <Failure message={error} />}
-          <Button type="submit" disabled={!file || busy || (!experimental && !models.data?.length)}>
+          <Button type="submit" disabled={!file || busy || models.loading || (mode === 'supported' && !models.data?.length)}>
             {busy ? <LoaderCircle size={17} className="animate-spin" /> : <ScanLine size={18} />}
-            {busy ? 'Analyzing photo…' : experimental ? 'Run visual review' : 'Run inspection'}
+            {busy ? 'Analyzing photo…' : mode === 'ensemble' ? 'Run visual review' : 'Run inspection'}
           </Button>
         </form>
       </Card>
-      {review ? <ReviewViewer review={review} automatic={mode === 'auto'} /> : <Card className="p-6">
+      {review ? <ReviewViewer review={review} /> : <Card className="p-6">
         <div className="section-heading"><h2>Image preview</h2><p>Verify the selected image before running inspection.</p></div>
         {preview ? <div className="preview-frame"><img src={preview} alt="Selected PCB" /></div> :
           <Empty title="Select an image to preview" />}
@@ -124,7 +109,7 @@ export function NewInspectionPage() {
   </>
 }
 
-function ReviewViewer({ review, automatic }: { review: VisualReview; automatic: boolean }) {
+function ReviewViewer({ review }: { review: VisualReview }) {
   const [layer, setLayer] = useState<VisualReview['mode']>('ensemble')
   const pair = review.ensemble
   if (!pair) return <InspectionViewer record={review} />
@@ -132,8 +117,8 @@ function ReviewViewer({ review, automatic }: { review: VisualReview; automatic: 
   const weight = Math.round(100 * pair.board_weight)
   return <div className="stack min-w-0">
     <Card className="p-5 text-sm">
-      <strong>{automatic ? 'No unique board match · Visual review only' : 'Combined visual review'}</strong>
-      <p className="muted mt-1">No verdict or history entry was saved. Check the entire photo. If you expected a supported board, retake it with all edges visible.</p>
+      <strong>Board and solder highlights</strong>
+      <p className="muted mt-1">Check the entire photo, including areas without highlights. A clear mask cannot confirm that a board is healthy.</p>
       <details className="mt-3">
         <summary className="cursor-pointer font-semibold">Compare model results</summary>
         <div className="segmented mt-2" role="group" aria-label="Review layer">
@@ -156,7 +141,8 @@ const views: { key: View; label: string }[] = [
 export function InspectionViewer({ record }: { record: Inspection | VisualReview }) {
   const [view, setView] = useState<View | 'agreement'>('overlay')
   const [opacity, setOpacity] = useState(45)
-  const [unavailable, setUnavailable] = useState<string[]>([])
+  type Layer = Exclude<View, 'overlay'> | 'agreement'
+  const [unavailable, setUnavailable] = useState<Layer[]>([])
   const review = 'review_only' in record
   const pair = review && record.mode === 'ensemble' ? record.ensemble : null
   const files = review ? {
@@ -168,10 +154,10 @@ export function InspectionViewer({ record }: { record: Inspection | VisualReview
     heatmap: fileUrl(record.files.heatmap),
     mask: fileUrl(record.files.mask),
   }
-  const primary = files[view === 'overlay' || view === 'agreement' ? 'image' : view]
-  const heatmap = files.heatmap
-  const missing = unavailable.includes(primary) || (view === 'overlay' && unavailable.includes(heatmap))
-  const markUnavailable = (url: string) => setUnavailable((previous) => [...previous, url])
+  const primary = view === 'overlay' || view === 'agreement' ? 'image' : view
+  const secondary = view === 'overlay' ? 'heatmap' : view === 'agreement' ? 'agreement' : null
+  const missing = unavailable.includes(primary) || (secondary && unavailable.includes(secondary))
+  const markUnavailable = (layer: Layer) => setUnavailable((previous) => [...previous, layer])
 
   return <Card className="viewer">
     <div className="panel-heading"><div><h2>{review ? 'Visual review' : 'Anomaly visualization'}</h2>
@@ -186,12 +172,12 @@ export function InspectionViewer({ record }: { record: Inspection | VisualReview
     <div className="viewer-stage" style={{ aspectRatio: record.width / record.height }}>
       {missing ? <div className="state"><Failure message="This inspection image is unavailable." /></div> :
         <>
-          <img alt={primary === files.image ? 'Original PCB' : `Anomaly ${view}`}
-            src={primary} key={primary} onError={() => markUnavailable(primary)} />
+          <img alt={primary === 'image' ? 'Original PCB' : `Anomaly ${view}`}
+            src={files[primary]} key={primary} onError={() => markUnavailable(primary)} />
           {view === 'overlay' && <img className="overlay-layer" alt="Anomaly heatmap overlay"
-            src={heatmap} style={{ opacity: opacity / 100 }} onError={() => markUnavailable(heatmap)} />}
+            src={files.heatmap} style={{ opacity: opacity / 100 }} onError={() => markUnavailable('heatmap')} />}
           {pair && view === 'agreement' && <img className="overlay-layer" alt="Shared highlights"
-            src={`data:image/png;base64,${pair.agreement_png}`} style={{ mixBlendMode: 'screen' }} onError={() => markUnavailable(primary)} />}
+            src={`data:image/png;base64,${pair.agreement_png}`} style={{ mixBlendMode: 'screen' }} onError={() => markUnavailable('agreement')} />}
         </>}
     </div>
     {view === 'overlay' && <div className="opacity-control">

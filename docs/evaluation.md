@@ -1,5 +1,8 @@
 # M3 evaluation and experiment tracking
 
+The [final evaluation report](evaluation_report.md) covers the deployed
+four-view configuration, CPU replay, manual review and copilot.
+
 The [Phase 3 screening experiment](screening.md) measures transfer to
 entirely withheld PCB designs separately from supported-view results.
 

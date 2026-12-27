@@ -1,23 +1,24 @@
 # Phase 3 · Visual review of unfamiliar PCB designs
 
-**Experimental only.** Unmatched photos receive a combined V2 and V4
+**Experimental only.** The Unsupported boards mode produces a combined V2 and V4
 heatmap for manual review. The ensemble has no validated pass/fail rule
 for unfamiliar designs. Keep using
 [the calibrated PatchCore models](boards.md) for supported boards.
 
 ## Use the review
 
-Open **New Inspection**, choose a JPEG or PNG and select **Run inspection**.
-One unique layout match produces a saved PatchCore inspection. Otherwise
-the same upload gets a temporary visual review. A poor photo of a supported
-board can also take this path. Retake it straight on with all edges visible.
-An unrelated object or the background can also produce a response.
+Open **New Inspection** and select a JPEG or PNG. **Supported boards** is
+selected by default. Choose **Run inspection** to save a PatchCore result
+for a uniquely matched layout. A failed match prompts a retake. You can
+switch modes without choosing the file again.
+
+Choose **Unsupported boards** and **Run visual review** to send the photo
+directly to the ensemble. This mode skips layout matching. An unrelated
+object or the background can also produce a response.
 
 Use **Agreement** to see the intersection of the original two masks in white.
 **Compare model results** switches between the combined response and the
-individual layers without a second upload. **Advanced options** also lets
-you request a review directly, including for a supported board, or restrict
-the workflow to supported boards only.
+individual layers without a second upload.
 
 Compare the original with the adjustable overlay, heatmap and mask. Warmer
 colors indicate a stronger model response. The strongest point can still be

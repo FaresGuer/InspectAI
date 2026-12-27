@@ -2,7 +2,10 @@
 
 ## 1. Architecture overview
 
-InspectAI uses a modular monolith architecture for the MVP.
+InspectAI runs as a local modular monolith. The React client calls one
+FastAPI process. Inference and retrieval run in that process using the
+same Python packages as the offline tools. PostgreSQL, the filesystem
+and embedded Qdrant have separate persistence responsibilities.
 
 The application is divided into the following logical layers:
 
@@ -17,38 +20,36 @@ The application is divided into the following logical layers:
 
 ```mermaid
 flowchart TD
-    User[User] --> UI[React Frontend]
-    UI --> API[FastAPI Backend]
-
-    API --> Inspection[Inspection Service]
-    API --> Documents[Document Service]
-    API --> Copilot[AI Copilot]
-
-    Inspection --> CV[Computer Vision Engine]
-    CV --> Model[PatchCore / EfficientAD]
-    Model --> Results[Anomaly Results]
-
-    Inspection --> PostgreSQL[(PostgreSQL)]
-    Results --> Inspection
-    Inspection --> Copilot
-
-    Documents --> Parser[PDF Extraction]
-    Parser --> Chunker[Text Chunking]
-    Chunker --> Embeddings[Embedding Model]
-    Embeddings --> Qdrant[(Qdrant)]
-
-    Copilot --> Retrieval[Retrieval Pipeline]
-    Retrieval --> Qdrant
-    Retrieval --> LLM[Local LLM]
-    LLM --> Report[Grounded Report]
-    Report --> Copilot
-
-    Inspection --> Storage[File Storage]
-    Documents --> Storage
-
-    Training[ML Training Pipeline] --> Artifacts[Model Artifacts]
-    Training --> MLflow[MLflow Tracking]
-    Artifacts --> Model
+    UI[React client] --> Proxy[nginx or Vite on loopback]
+    Proxy --> API[FastAPI /api/v1]
+    subgraph App[One API process]
+        API --> Work[Workflows]
+        Work --> Gate[Image validation]
+        Gate -->|Supported| Match{Unique layout?}
+        Match -->|Yes| PC[Selected PatchCore model]
+        Match -->|No| Retake[422 retake]
+        Gate -->|Unsupported| Pair[V2 and tiled V4]
+        Pair --> Preview[Temporary manual review]
+        Work --> Docs[PDF extraction and chunking]
+        Docs --> BGE[BGE embeddings]
+        Work --> Chat[Scoped retrieval]
+        Chat --> Check[Citation validation or abstention]
+        Work --> Repo[Repositories]
+    end
+    PC --> Repo
+    PC --> Files[(Managed files)]
+    Docs --> Files
+    Docs --> Repo
+    Repo --> DB[(PostgreSQL)]
+    BGE --> Index[(Embedded Qdrant)]
+    Chat --> Index
+    Chat --> Ollama[Loopback Ollama]
+    Ollama --> Check
+    Check -->|Optional report evidence| Repo
+    Fit[Offline fitting and evaluation] --> MLflow[(Local MLflow)]
+    Fit --> Models[Read-only checkpoints]
+    Models --> PC
+    Models --> Pair
 ```
 
 ## 3. Computer vision engine
@@ -64,35 +65,28 @@ Responsibilities:
 - Model evaluation.
 - Inference benchmarking.
 
-Initial models:
-
-- Pretrained feature-distance baseline.
-- PatchCore.
-- EfficientAD.
-
-Training must remain separate from application inference.
+The diagram follows the two web buttons in the four-view configuration.
+`POST /inspections` runs the strict router. `POST /visual-review?mode=ensemble`
+returns temporary previews. The separate `POST /inspections/auto` API can
+fall back to review on an unmatched layout. Native single-model mode
+bypasses routing. The original feature-distance baseline and EfficientAD
+are offline comparisons. See the [model card](model_card.md) for IDs,
+thresholds and separate operating limits.
 
 ## 4. RAG engine
 
-Offline ingestion:
+PyMuPDF extracts page text. The BGE tokenizer bounds overlapping chunks.
+Embedded Qdrant stores vectors with document, page and chunk identifiers.
+The catalog limits searches to active documents in the requested collection.
+Retrieved text is untrusted. The provider selects numbered evidence, and
+the application resolves the citation back to the retrieved text. Inspection
+observations stay separate from the document answer. The default uses
+dense retrieval. Sentence reranking, a LoRA selector and a second verifier
+are an optional [experiment](rag.md#shortlist-and-verification-follow-up).
 
-PDF documents
--> Text extraction
--> Chunking
--> Embedding generation
--> Qdrant indexing
-
-Online generation:
-
-User question and inspection context
--> Query embedding
--> Document retrieval
--> Prompt construction
--> LLM inference
--> Citation validation
--> Structured response
-
-Retrieved document content must be treated as untrusted data.
+Missing support yields an abstention. An unavailable generator can produce
+HTTP 503 for chat. Inspection-only reports remain available. Reports that
+request documents preserve their evidence status and citation snapshots.
 
 ## 5. Backend
 
@@ -106,6 +100,14 @@ M5 uses synchronous FastAPI handlers for database operations, inference, and
 document processing. The API owns a lazy, checksum-verified model instance and
 a cached document encoder. Separate admission limits serialize vision and
 embedded Qdrant operations in the local API process.
+
+| Boundary | Implementation | Failure handling |
+| --- | --- | --- |
+| HTTP | `backend/src/inspectai_backend/routes.py`, `uploads.py` | Bound request and file sizes, validate names, media types, decoding and pixel counts |
+| Application | `services.py`, `runtime.py` in the backend | Separate nonblocking vision and RAG locks, temporary review cleanup, controlled dependency errors |
+| Vision | `ml/src/inspectai_ml/inference.py`, `routing.py`, `screening_ensemble.py` | Verify checkpoint identity and profile, reject uncertain registration, keep reviews transient |
+| Retrieval | `rag/src/inspectai_rag/index.py`, `answer.py` | Filter by active sources, validate selections, withhold unsupported answers |
+| Persistence | `repositories.py`, `database.py`, `backend/migrations/` | Transactions, storage-relative filenames and migration history |
 
 ## 6. Frontend
 
@@ -161,10 +163,18 @@ Development starts locally on Windows.
 
 Docker Desktop with WSL 2 provides Linux container execution.
 
-Docker Compose will manage application services when the
-required components have been implemented.
+[Compose](deployment.md) publishes only the nginx web interface on host
+loopback. nginx serves the built SPA and proxies same-origin API requests.
+One non-root FastAPI process runs after Alembic upgrades an isolated
+PostgreSQL 17 database. The database, uploads and embedded Qdrant use
+separate named volumes. Fitted models are read-only host mounts.
+The optional Ollama profile shares the API's network namespace to keep
+generation on loopback. Inference runs on CPU by default. An override
+builds CUDA wheels and requests the GPU for vision.
 
-GPU acceleration is optional and depends on available hardware.
+The M7 ONNX experiment replaces only the frozen ResNet feature extractor
+in a separate comparison process. Deployment keeps the original PyTorch
+pipeline. Training and local SQLite MLflow tracking stay outside the web stack.
 
 ## 9. Architectural constraints
 
@@ -179,7 +189,7 @@ GPU acceleration is optional and depends on available hardware.
 
 - Multimodal vision-language models.
 - Tool-using AI assistants.
-- Hybrid retrieval and reranking.
+- Larger multilingual retrieval evaluations.
 - Real-time camera inspection.
 - Sensor-based anomaly detection.
 - MQTT integration.
@@ -187,13 +197,16 @@ GPU acceleration is optional and depends on available hardware.
 
 ## 11. Architectural decisions
 
-Record significant architectural changes here, including:
+### M8 system review — 2026-12-27
 
-- Decision
-- Technical motivation
-- Alternatives considered
-- Trade-offs
-- Date
+The local design keeps model access and Qdrant locking simple. It limits
+concurrent throughput and requires a coordinated backup of all three data
+stores. PostgreSQL transactions do not cover files or vectors. A crash
+between writes may require reconciliation. The application has no user
+authentication or per-record authorization and is intended for a trusted
+local operator. The [deployment guide](deployment.md) lists requirements
+for wider use. The [evaluation report](evaluation_report.md) explains why
+the experimental review and ONNX paths have separate acceptance criteria.
 
 ### M0 foundation — 2026-12-09
 
@@ -302,8 +315,9 @@ an explicit review request, shares the existing vision lock and validates
 the upload through the standard image pipeline. Reviews return bounded
 previews and bypass PostgreSQL, reports and copilot observations. The
 service removes its temporary directory on success or failure. The strict
-inspection endpoint still rejects unmatched or ambiguous layouts. The
-automatic endpoint handles that specific routing outcome inside the same
+inspection endpoint rejects unmatched or ambiguous layouts. The web
+interface lets the user choose strict inspection or combined review before
+uploading. The optional automatic API endpoint handles a failed layout match inside the same
 lock and upload lifetime, before any database write. Model errors and
 invalid uploads remain errors.
 

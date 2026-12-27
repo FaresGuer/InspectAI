@@ -1,0 +1,5 @@
+# CPU export and comparison, in addition to the ML and tracking constraints.
+flatbuffers==26.12.11
+ml_dtypes==0.7.0
+onnx==1.20.1
+onnxruntime==1.24.4

@@ -1,252 +1,104 @@
 # InspectAI
 
-### Intelligent Industrial Inspection & Maintenance Copilot
+**Local PCB inspection and document copilot** built with PyTorch, FastAPI,
+PostgreSQL, React and TypeScript.
 
-![Status](https://img.shields.io/badge/status-in_development-orange)
-![Python](https://img.shields.io/badge/Python-ML-blue)
-![PyTorch](https://img.shields.io/badge/PyTorch-Deep_Learning-red)
-![Docker](https://img.shields.io/badge/Docker-Deployment-blue)
+InspectAI asks two separate questions. Does the photo match a known board
+layout? If it does, how far does it depart from normal examples of that view?
+An inspector can compare the original, heatmap and binary mask, save a report,
+and look up a procedure in a PDF with a page citation.
 
-## Overview
+[Portfolio and demo](docs/portfolio.md) · [Evaluation report](docs/evaluation_report.md) · [Model card](docs/model_card.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md)
 
-InspectAI is an end-to-end industrial AI inspection platform
-designed to detect visual manufacturing anomalies and assist
-technicians through evidence-grounded technical recommendations.
+## What the system can do
 
-The project combines Computer Vision, Deep Learning,
-Retrieval-Augmented Generation, Large Language Models,
-Full-Stack Development and MLOps.
+| Workflow | Result |
+| --- | --- |
+| Supported boards | OpenCV checks four VisA views. Exactly one match selects its calibrated PatchCore model. Ambiguous photos prompt a retake. |
+| Unsupported boards | One upload runs V2 and tiled DINOv2 V4. Compare the combined heatmap, individual layers and agreement mask. Manual review only, with no history entry. |
+| Inspection history | PostgreSQL stores model identity, thresholds, decisions and reports. The dashboard aggregates saved inspections. |
+| Knowledge base and copilot | PyMuPDF extracts page text. BGE embeddings and Qdrant retrieve passages. A local Ollama model selects excerpts, and the application checks citations or abstains. |
 
-The initial use case focuses on printed circuit board inspection.
+## Measured results
 
-## Problem statement
+**734 of 802 official VisA test photos classified correctly (91.5%).**
+All 802 matched the correct supported view. PatchCore detected 360 of 400
+anomalies and flagged 28 of 402 normal images. Median inference including
+routing was 45.09 ms on an RTX 3050. [Per-view results and reproduction](docs/boards.md)
 
-Manual industrial inspection can be time-consuming, inconsistent
-and difficult to scale.
+The test set covers controlled captures of four layouts. It does not establish
+accuracy on arbitrary boards, phones or factory lines. Visual heatmaps cannot
+measure temperature or electrical function. This project is an engineering
+prototype for human review.
 
-Traditional supervised defect detection systems also require
-representative examples of different defect types.
+- **Unfamiliar designs** — the ensemble missed 252 of 400 anomalies in the
+  design-held-out experiment. The UI deliberately withholds a verdict.
+  [Screening study](docs/screening.md)
+- **Manual questions** — the default profile answered 2 of 8 supported
+  Arduino GIGA questions with the expected citation. An experimental
+  selector and verifier reached 5 of 8. Both abstained on 4 of 4 unsupported
+  questions. The sample is small. [RAG evidence](docs/rag.md)
+- **Runtime choice** — ONNX matched 200 of 200 PCB1 image decisions but
+  changed four binary mask pixels. PyTorch remains active.
+  [CPU comparison](docs/deployment.md#reproduce-the-onnx-experiment)
 
-InspectAI explores anomaly detection approaches that learn from
-normal product images and identify deviations from expected
-visual patterns.
+## Run locally
 
-The system combines inspection results with technical documentation
-through a RAG-powered maintenance assistant.
+### Full application
 
-## Planned features
+Use Linux containers with Docker Compose. First follow the
+[deployment guide](docs/deployment.md) to provision the read-only vision
+and embedding directories and set a dedicated `INSPECTAI_DB_PASSWORD`
+in the ignored root `.env`. A fresh checkout excludes datasets, weights,
+private documents and generated media. The build does not fetch models.
 
-- PCB visual anomaly detection.
-- Unsupervised anomaly detection using PatchCore.
-- Comparative evaluation using EfficientAD.
-- Anomaly maps and segmentation masks.
-- Interactive inspection visualization.
-- Technical PDF document ingestion.
-- Semantic and hybrid document retrieval.
-- LLM-powered maintenance assistant with source citations.
-- Historical inspection analytics.
-- Model benchmarking and experiment tracking.
-- Containerized application deployment.
-- Optional optimized edge inference.
+```powershell
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 180
+Invoke-RestMethod http://127.0.0.1:8080/api/v1/models -TimeoutSec 180
+```
 
-## Technology stack
+Open [the web interface](http://127.0.0.1:8080). Only the loopback web
+port is published. The database and uploads use dedicated volumes. Stop with
+`docker compose stop`. Inspection works without Ollama. The deployment
+guide covers optional generation, NVIDIA support and persistence.
 
-### AI and Machine Learning
+### Explore without model downloads
 
-- Python
-- PyTorch
-- Anomalib
-- OpenCV
-- scikit-learn
-- PatchCore
-- EfficientAD
-
-### Generative AI
-
-- Retrieval-Augmented Generation
-- Large Language Models
-- Sentence Transformers
-- Qdrant
-- Ollama
-- PyMuPDF
-
-### Backend
-
-- FastAPI
-- Pydantic
-- SQLAlchemy
-- PostgreSQL
-- Alembic
-
-### Frontend
-
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- Recharts
-
-### MLOps and Infrastructure
-
-- MLflow
-- Docker
-- Docker Compose
-- GitHub Actions
-- ONNX Runtime
-
-## Planned architecture
-
-The platform follows a modular architecture with independent
-computer vision, knowledge retrieval, application and
-presentation layers.
-
-See [Architecture](docs/architecture.md).
-
-## Dataset
-
-The initial computer vision experiments use the Amazon
-Visual Anomaly Dataset (VisA).
-
-Dataset repository:
-https://github.com/amazon-science/spot-diff
-
-Initial category: pcb1.
-
-Datasets and trained model artifacts are not committed
-to the repository.
-
-M1 adds original-layout pcb1 loading, safe archive extraction, integrity checks,
-reproducible validation splits and RGB/mask preprocessing. See the
-[dataset preparation guide](docs/dataset.md) for manual Downloads-folder import,
-the opt-in downloader, exact commands, split methodology and the exploration
-notebook. Raw data and generated manifests stay outside Git.
-
-## Repository structure
-
-    inspectai/
-    ├── backend/
-    ├── frontend/
-    ├── ml/
-    ├── rag/
-    ├── notebooks/
-    ├── docs/
-    ├── scripts/
-    ├── data/
-    └── artifacts/
-
-Directories will be introduced progressively during development.
-
-## Development roadmap
-
-See [Roadmap](docs/roadmap.md).
-
-The implementation sequence is M0 foundation; M1 VisA pcb1 data preparation;
-M2 baseline and PatchCore; M3 EfficientAD, evaluation and MLflow; M4 RAG and
-local LLM; M5 persistence and API integration; M6 frontend; M7 deployment
-and optimization; M8 final audit and portfolio. Each milestone requires
-verification and review before proceeding.
-
-## Installation
-
-M0 targets **Python 3.11** on native Windows. Run these PowerShell commands
-from the repository root; activation and execution-policy changes are unnecessary:
+Use Python 3.11 and Node.js 22.13+ on the 22.x line. From the repository
+root on Windows, run the API smoke checks and frontend tests independently.
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock
 .\.venv\Scripts\python.exe -m pip install --no-deps -e .
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-.\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m inspectai_backend
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_config.py backend/tests/test_health.py
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run test
+npm.cmd --prefix frontend run build
 ```
 
-In another terminal:
+For native development see [environment setup](docs/development.md),
+[backend and migrations](docs/backend.md), [frontend](docs/frontend.md)
+and [local retrieval](docs/rag.md). The native API uses `/api/v1` on
+port 8000 and Vite defaults to 5173. Configure the four-view paths explicitly
+for native runs. The basic environment defaults to a single PCB1 model.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
-```
+## Reproduce the experiments
 
-Expected response: `{"status":"ok"}`. OpenAPI documentation is available at
-http://127.0.0.1:8000/docs. Stop the server with Ctrl+C.
-This endpoint reports API liveness, not model or database readiness.
-All application endpoints use the `/api/v1` prefix.
+1. [Prepare Amazon VisA](docs/dataset.md) and reproduce the official split
+   with a normal-only calibration partition. VisA is attributed to Zou,
+   Jeong, Pemula, Zhang and Dabeer, ECCV 2022, under CC BY 4.0.
+2. [Fit the feature baseline and PatchCore](docs/models.md), then
+   [compare EfficientAD and record MLflow runs](docs/evaluation.md).
+3. [Fit and verify four supported views](docs/boards.md) and optionally
+   [reproduce the experimental review ensemble](docs/screening.md).
+4. [Evaluate retrieval and citations](docs/rag.md) or inspect the
+   [optional LoRA study](docs/rag_adapter.md).
 
-The M0 quickstart uses the application settings at the top of `.env.example`.
-For database setup and the integrated API, follow the [M5 backend guide](docs/backend.md)
-and use the [PostgreSQL schema](backend/sql/inspectai_m5.sql).
-For the web interface, follow the [M6 frontend guide](docs/frontend.md).
-The [M4 RAG guide](docs/rag.md) covers the separate document CLI and local model
-setup.
-
-See [Development setup and environment assessment](docs/development.md) for
-Linux commands, dependency maintenance, environment findings and limitations.
-
-## Model performance
-
-[Experimental visual review](docs/screening.md) now combines the V2 board
-and V4 solder models for unmatched uploads. The combined heatmap peaked
-inside an annotated box on 193 of 255 scored positive solder photos, up
-from 189 for V4 alone. Quality checks rejected 285 of 686 test photos.
-Reviews require manual examination and stay out of inspection history.
-
-[Automatic PCB selection](docs/boards.md) supports four VisA views using
-separate PatchCore models. All 802 held-out photos matched their correct
-view. Visual anomaly decisions were 91.5% accurate, with 40 missed anomalies
-and 28 false alarms. The strict endpoint requests a retake for unmatched
-or ambiguous uploads. Automatic inspection offers temporary review instead.
-Accuracy on unfamiliar PCB designs and phone cameras remains unknown.
-
-The [lighting-normalized PatchCore profile](docs/models.md#lighting-normalized-pcb1-patchcore)
-adds camera variations during fitting. It detected 93 of 100 anomalies and
-flagged eight of 100 normal photos on the original VisA pcb1 test split
-(92.5% accuracy). In a separate simulation at 62% brightness it detected 92
-anomalies and flagged seven normal photos. Real-camera accuracy is unknown.
-
-On the 200 official VisA pcb1 test images, the [aligned PatchCore profile](docs/models.md#aligned-pcb1-patchcore)
-reached 94.0% accuracy and 0.9394 image F1. It detected 93 of 100 anomalies
-and flagged five of 100 normal boards. The original full-image PatchCore
-detected 70 anomalies with five false alarms. The aligned profile supports
-one blue pcb1 module photographed from the front. Results on other cameras
-and boards remain unverified. See the [evaluation guide](docs/evaluation.md)
-for the original M3 comparison, follow-up results and reproduction commands.
-
-## Future extensions
-
-- Multimodal vision-language models.
-- Agentic AI workflows.
-- Real-time camera inspection.
-- IoT sensor integration.
-- Predictive maintenance.
-- Embedded Edge AI deployment.
-- NVIDIA Jetson integration.
-
-## Project status
-
-M0 complete: environment documented, minimal API running, 18 tests passing,
-Ruff checks passing and clean installation verified. See the
-[roadmap](docs/roadmap.md) for evidence and limitations. M1 is complete:
-1,104 actual pcb1 images and 100 masks validated, 723 training / 181 validation /
-200 held-out test images, all-image preprocessing and exploration notebook
-execution verified, and 74 automated tests passing. M2 is complete. The feature
-baseline and PatchCore were fitted on the RTX 3050, then reloaded on CPU and CUDA
-for held-out image checks. All 120 automated tests passed. See
-[M2 setup and results](docs/models.md). M3 is complete. All three models were
-evaluated on the official test split and recorded in local MLflow. The roadmap
-tracks the selected candidate and its measured limitations. M4 is complete.
-The standalone RAG CLI indexes PDFs and returns grounded excerpts or abstains.
-See the [RAG guide](docs/rag.md) for local setup and measured answer quality.
-M5 integrates the inspection and RAG workflows into the local FastAPI backend,
-with PostgreSQL persistence and an importable schema. See the
-[backend guide](docs/backend.md) for setup and API usage.
-M6 delivers the React web interface for inspections, reports, copilot,
-documents, dashboard analytics and model performance. See the
-[frontend guide](docs/frontend.md) for setup and browser verification.
-
-## Disclaimer
-
-InspectAI is an educational engineering project and research
-prototype. It is not a certified industrial quality assurance
-or maintenance system.
+The [final audit](docs/portfolio.md) records **280 Python tests, 5 Vitest
+tests and 9 Playwright workflows** passing locally. [GitHub Actions](.github/workflows/ci.yml)
+covers CPU checks, frontend fixtures and container smoke tests without
+private weights. Hosted execution, the optional GPU container and the Ollama
+container remain unverified. All eight implementation milestones and the M0
+foundation are documented in the [roadmap](docs/roadmap.md).

@@ -1,0 +1,9 @@
+services:
+  api:
+    image: inspectai-api:m7-cu126
+    build:
+      args:
+        TORCH_BUILD: cu126
+    gpus: all
+    environment:
+      ML_DEVICE: cuda

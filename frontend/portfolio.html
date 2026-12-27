@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InspectAI · PCB inspection and document evidence</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f5;color:#11272c;font:16px/1.55 "Segoe UI",Arial,sans-serif}
+main,header,footer{width:min(1200px,92%);margin:auto}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 0;border-bottom:1px solid #cad7d5}
+header strong{font-size:24px;letter-spacing:-1px}
+em{color:#087269;font-style:normal}
+small,dt{font:600 12px/1.5 Consolas,monospace;text-transform:uppercase;letter-spacing:1.2px}
+h1,h2,p,dl,dd,figure{margin:0}
+h1{font-size:clamp(42px,4.5vw,67px);line-height:1.03;letter-spacing:-.05em;margin:15px 0 22px}
+h2{font-size:clamp(26px,3vw,36px);line-height:1.15;letter-spacing:-.04em;margin:12px 0 18px}
+p,figcaption{color:#40575a}
+.hero{display:grid;grid-template-columns:4fr 6fr;gap:5%;align-items:center;padding:54px 0}
+video,img{display:block;width:100%;border-radius:10px;border:1px solid #ccd7d5;background:white}
+video{box-shadow:0 18px 38px #062e3619}
+a{color:#00685d;text-underline-offset:4px}
+.cta{display:inline-block;margin-top:24px;background:#08675f;color:white;text-decoration:none;border-radius:6px;padding:12px 20px;font-weight:600}
+dl{display:grid;grid-template-columns:repeat(4,1fr);background:#102930;color:white;padding:26px;border-radius:10px;gap:20px}
+dt{color:#83dcc9}
+dd strong{font-size:32px;display:block;letter-spacing:-1px}
+dd{font-size:14px;color:#ecf6f5}
+section{padding:44px 0;border-bottom:1px solid #cad7d5}
+.gallery,.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+figcaption{font-size:15px;margin-top:12px}
+figcaption b{color:#11272c;display:block;margin-bottom:4px}
+.gallery img:hover{outline:3px solid #1e877c}
+footer{border:0;font-size:13px;color:#4e6566;padding-bottom:44px}
+@media(max-width:850px){.hero,.notes{grid-template-columns:1fr;gap:25px}.gallery,dl{grid-template-columns:1fr 1fr}.hero{padding:28px 0}}
+@media(max-width:540px){.gallery{grid-template-columns:1fr}dl{padding:18px;gap:18px}dd strong{font-size:25px}header small{letter-spacing:0}}
+</style>
+</head>
+<body>
+<header><strong>Inspect<em>AI</em></strong><small>Engineering portfolio · 2026</small></header>
+<main>
+<div class="hero">
+<div><small><em>Computer vision &nbsp; / &nbsp; Local AI</em></small>
+<h1>From a PCB photo to a reviewable result</h1>
+<p>InspectAI identifies a supported layout, compares it with normal examples and shows where the image differs. A local copilot lets the reviewer check a procedure against the original PDF.</p>
+<a class="cta" href="inspectai.webm">Open the captioned demo ↗</a></div>
+<video controls preload="metadata" playsinline poster="inspection.png" src="inspectai.webm" aria-label="InspectAI walkthrough with on-screen captions"></video>
+</div>
+<dl>
+<div><dt>Supported layouts</dt><dd><strong>4</strong>802 of 802 routed correctly</dd></div>
+<div><dt>Accuracy</dt><dd><strong>91.5%</strong>734 correct classifications</dd></div>
+<div><dt>Anomaly recall</dt><dd><strong>90.0%</strong>360 detected out of 400</dd></div>
+<div><dt>Median inference</dt><dd><strong>75.63 ms</strong>CPU replay including routing</dd></div>
+</dl>
+<section><small><em>01 &nbsp; / &nbsp; Application</em></small><h2>Follow one inspection</h2>
+<div class="gallery">
+<figure><a href="dashboard.png"><img alt="Dashboard with four inspection records" src="dashboard.png"></a><figcaption><b>Review local history</b>Four real model runs in an isolated demo workspace. Dashboard counts describe that workspace alone.</figcaption></figure>
+<figure><a href="inspection.png"><img alt="Anomalous PCB1 with heatmap" src="inspection.png"></a><figcaption><b>Examine the highlighted area</b>The score exceeds PCB1’s threshold. The heatmap locates visual differences without diagnosing a cause.</figcaption></figure>
+<figure><a href="report.png"><img alt="Stored inspection report" src="report.png"></a><figcaption><b>Keep the measurements</b>The saved report preserves the original model decision and thresholds. Document evidence is optional.</figcaption></figure>
+<figure><a href="review.png"><img alt="Two models combined for manual review" src="review.png"></a><figcaption><b>Compare the manual review mode</b>The same photo runs through V2 and tiled V4. This temporary review has no automatic verdict.</figcaption></figure>
+<figure><a href="citation.png"><img alt="Copilot with an expanded PDF excerpt" src="citation.png"></a><figcaption><b>Verify a source</b>A synthetic PDF demonstrates the page citation. The recording also shows the copilot declining an unsupported question.</figcaption></figure>
+<figure><a href="models.png"><img alt="Model identities and calibrated thresholds" src="models.png"></a><figcaption><b>Trace the model</b>The interface separates current artifact identities from recorded VisA evaluation results.</figcaption></figure>
+</div></section>
+<section><small><em>02 &nbsp; / &nbsp; Evaluation</em></small><h2>Where the evidence ends</h2>
+<div class="notes">
+<p><b>Supported boards.</b> On 802 official VisA test images, PatchCore missed 40 anomalies and raised 28 false alarms. Similar-looking boards and phone captures require independent validation.</p>
+<p><b>Unfamiliar designs.</b> The ensemble missed 252 of 400 anomalies when target designs were withheld. InspectAI leaves the decision to a human reviewer and excludes these results from saved history.</p>
+<p><b>Document answers.</b> On the Arduino GIGA manual, the experimental selector and verifier returned five correct cited answers out of eight, up from two with the default. Both declined all four unsupported questions.</p>
+</div></section>
+<section><small><em>03 &nbsp; / &nbsp; Implementation</em></small><h2>One local application</h2>
+<p>OpenCV and PyTorch · FastAPI and PostgreSQL · React and TypeScript · BGE and Qdrant · Ollama · Docker Compose and MLflow</p>
+<p>Local verification covered 280 Python tests, five Vitest tests and nine Playwright workflows. Engineering prototype for visual review.</p></section>
+</main>
+<footer><div>VisA images by Yang Zou, Jongheon Jeong, Latha Pemula, Dongqing Zhang and Onkar Dabeer, ECCV 2022.
+<a href="https://github.com/amazon-science/spot-diff">Amazon Science VisA</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.<br>InspectAI adds overlays, masks and interface annotations. The video is silent with English captions.</div></footer>
+</body>
+</html>

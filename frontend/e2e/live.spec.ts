@@ -12,42 +12,34 @@ test('runs a real temporary visual review without changing inspection history', 
   await expect(page.getByText('Automatic board identification')).toBeVisible({ timeout: 150_000 })
   const before = await page.request.get('/api/v1/analytics/summary')
   expect(before.ok()).toBeTruthy()
-  await page.getByText('Advanced options').click()
-  await page.getByRole('button', { name: /Other boards/ }).click()
-  await expect(page.getByText(/209 of 402 normal photos/)).toBeVisible()
+  let uploads = 0
+  page.on('request', request => { if (request.method() === 'POST') uploads++ })
+  await page.getByRole('button', { name: 'Unsupported boards' }).click()
   await page.getByLabel('Choose a PCB image').setInputFiles(imagePath!)
   await page.getByRole('button', { name: 'Run visual review' }).click()
-  await expect(page.getByRole('heading', { name: 'Visual review', exact: true })).toBeVisible({ timeout: 60_000 })
-  if (process.env.INSPECTAI_TEST_SCREENING_ID) {
-    await expect(page.getByText(`Model ${process.env.INSPECTAI_TEST_SCREENING_ID}`, { exact: false })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Visual review', exact: true })).toBeVisible({ timeout: 90_000 })
+  if (process.env.INSPECTAI_TEST_ENSEMBLE_ID) {
+    await expect(page.getByText(`Model ${process.env.INSPECTAI_TEST_ENSEMBLE_ID}`, { exact: false })).toBeVisible()
   }
   for (const alt of ['Original PCB', 'Anomaly heatmap overlay']) {
     await expect.poll(() => page.getByAltText(alt).evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(100)
   }
   await page.getByRole('button', { name: 'Mask', exact: true }).click()
   await expect.poll(() => page.getByAltText('Anomaly mask').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(100)
-  if (process.env.INSPECTAI_TEST_SOLDER_ID) {
-    await page.getByRole('button', { name: 'Solder review' }).click()
-    await expect(page.getByText(/A clear mask cannot confirm/)).toBeVisible()
-    await expect(page.getByAltText('Anomaly mask')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Run visual review' }).click()
-    await expect(page.getByText(`Model ${process.env.INSPECTAI_TEST_SOLDER_ID}`, { exact: false })).toBeVisible({ timeout: 60_000 })
-    if (process.env.INSPECTAI_TEST_V4 === '1') {
-      await expect(page.getByText(/Full image and 20 overlapping tiles/)).toBeVisible()
-      await expect(page.getByText(/189 of 255/)).toBeVisible()
-    }
-    await expect.poll(() => page.getByAltText('Anomaly heatmap overlay').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(100)
+  await page.getByRole('button', { name: 'Agreement', exact: true }).click()
+  await expect.poll(() => page.getByAltText('Shared highlights').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(100)
+  await page.getByText('Compare model results').click()
+  await page.getByRole('button', { name: 'Board · V2' }).click()
+  if (process.env.INSPECTAI_TEST_SCREENING_ID) {
+    await expect(page.getByText(`Model ${process.env.INSPECTAI_TEST_SCREENING_ID}`, { exact: false })).toBeVisible()
   }
-  if (process.env.INSPECTAI_TEST_ENSEMBLE_ID) {
-    await page.getByRole('button', { name: 'Combined review' }).click()
-    await page.getByRole('button', { name: 'Run visual review' }).click()
-    await expect(page.getByText(`Model ${process.env.INSPECTAI_TEST_ENSEMBLE_ID}`, { exact: false })).toBeVisible({ timeout: 60_000 })
-    await page.getByRole('button', { name: 'Agreement', exact: true }).click()
-    await expect.poll(() => page.getByAltText('Shared highlights').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(100)
-    await page.getByText('Compare model results').click()
-    await page.getByRole('button', { name: 'Solder · V4' }).click()
+  await page.getByRole('button', { name: 'Solder · V4' }).click()
+  if (process.env.INSPECTAI_TEST_SOLDER_ID) {
     await expect(page.getByText(`Model ${process.env.INSPECTAI_TEST_SOLDER_ID}`, { exact: false })).toBeVisible()
   }
+  await expect(page.getByText(/Full image and 20 overlapping tiles/)).toBeVisible()
+  await expect.poll(() => page.getByAltText('Anomaly heatmap overlay').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(100)
+  expect(uploads).toBe(1)
   const after = await page.request.get('/api/v1/analytics/summary')
   expect(await after.json()).toEqual(await before.json())
 })

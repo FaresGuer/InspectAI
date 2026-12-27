@@ -32,7 +32,7 @@ async function mockWorkspace(page: Page, failingSummary = false) {
       { date: '2026-12-15', normal: 0, anomalous: 0 },
       { date: '2026-12-16', normal: 0, anomalous: Number(uploadedInspection) },
     ] })
-    if (path === '/inspections' || path === '/inspections/auto') {
+    if (path === '/inspections') {
       if (method === 'GET') return route.fulfill({ json: uploadedInspection ? [inspectionFixture] : [] })
       expect(route.request().postData()).toContain('filename="board.png"')
       uploadedInspection = true
@@ -100,22 +100,27 @@ test('runs an inspection, adjusts the overlay and saves a report', async ({ page
   await expect(page.getByRole('link', { name: /board.png/ }).first()).toBeVisible()
 })
 
-test('keeps strict inspections available in advanced options', async ({ page }) => {
+test('defaults to supported boards and keeps the photo after a failed match', async ({ page }) => {
   await mockWorkspace(page)
   await page.route('**/api/v1/inspections', route => route.fulfill({
     status: 422, json: { detail: { code: 'unsupported_board', message: 'No unique match for PCB1–PCB4.' } },
   }))
   await page.goto('/new-inspection')
-  await page.getByText('Advanced options').click()
-  await page.getByRole('button', { name: 'Supported boards' }).click()
+  const modes = page.getByRole('group', { name: 'Inspection mode' })
+  await expect(modes.getByRole('button')).toHaveText(['Supported boards', 'Unsupported boards'])
+  await expect(modes.getByRole('button', { name: 'Supported boards', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('Choose a PCB image').setInputFiles({ name: 'unknown.png', mimeType: 'image/png', buffer: png })
   await page.getByRole('button', { name: 'Run inspection' }).click()
   await expect(page.getByRole('alert')).toContainText('No unique match')
   await expect(page.getByRole('button', { name: 'Run inspection' })).toBeEnabled()
   await expect(page).toHaveURL(/new-inspection$/)
+  await modes.getByRole('button', { name: 'Unsupported boards' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Run visual review' })).toBeEnabled()
+  await expect(page.getByText('unknown.png')).toBeVisible()
 })
 
-test('automatically shows shared and individual highlights with a single upload', async ({ page }) => {
+test('unsupported boards run V2 and V4 together with a single upload', async ({ page }) => {
   await mockWorkspace(page)
   let uploads = 0
   page.on('request', request => { if (request.method() === 'POST') uploads++ })
@@ -125,7 +130,7 @@ test('automatically shows shared and individual highlights with a single upload'
     highlighted_pixels: 7, latency_ms: 300, heatmap_png: png.toString('base64'),
     mask_png: png.toString('base64'),
   }
-  await page.route('**/api/v1/inspections/auto', route => route.fulfill({ json: {
+  await page.route('**/api/v1/visual-review?mode=ensemble', route => route.fulfill({ json: {
     ...layer, review_only: true, original_jpeg: png.toString('base64'), width: 500, height: 350,
     ensemble: {
       board: { ...layer, mode: 'board', model_id: 'board-id' },
@@ -134,66 +139,58 @@ test('automatically shows shared and individual highlights with a single upload'
     },
   } }))
   await page.goto('/new-inspection')
-  await expect(page.getByRole('button', { name: 'Solder review' })).toBeHidden()
+  await page.getByRole('button', { name: 'Unsupported boards' }).click()
   await page.getByLabel('Choose a PCB image').setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: png })
-  await page.getByRole('button', { name: 'Run inspection' }).click()
-  await expect(page.getByText(/No unique board match/)).toBeVisible()
+  await page.getByRole('button', { name: 'Run visual review' }).click()
+  await expect(page.getByText(/No verdict or history entry/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Generate report' })).toHaveCount(0)
   await expect(page.getByText(/3 source pixels/)).toBeVisible()
   await page.getByRole('button', { name: 'Agreement', exact: true }).click()
   await expect(page.getByAltText('Shared highlights')).toBeVisible()
+  await page.getByAltText('Shared highlights').dispatchEvent('error')
+  await expect(page.getByText('This inspection image is unavailable.')).toBeVisible()
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await expect(page.getByAltText('Original PCB')).toBeVisible()
+  await page.getByRole('button', { name: 'Overlay', exact: true }).click()
+  await expect(page.getByAltText('Anomaly heatmap overlay')).toBeVisible()
   await page.getByText('Compare model results').click()
   for (const [name, id] of [['Board · V2', 'board-id'], ['Solder · V4', 'solder-id'], ['Combined', 'combined-id']]) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(page.getByText(`Model ${id}`, { exact: false })).toBeVisible()
   }
   expect(uploads).toBe(1)
+  await page.getByRole('button', { name: 'Supported boards', exact: true }).click()
+  await expect(page.getByText(/Model combined-id/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Run inspection' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Unsupported boards' }).click()
+  await page.getByRole('button', { name: 'Run visual review' }).click()
+  await expect(page.getByText(/Model combined-id/)).toBeVisible()
   await page.getByLabel('Choose a PCB image').setInputFiles({ name: 'next.png', mimeType: 'image/png', buffer: png })
   await expect(page.getByText(/Model combined-id/)).toHaveCount(0)
 })
 
-test('reviews an unfamiliar board without creating a saved inspection', async ({ page }) => {
+test('keeps both modes side by side on mobile and handles ensemble failure', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
   await mockWorkspace(page)
-  let saved = false
   let modelRequests = 0
   page.on('request', request => {
     if (request.url().endsWith('/api/v1/models')) modelRequests += 1
-    if (request.method() === 'POST' && request.url().endsWith('/inspections')) saved = true
   })
-  await page.route('**/api/v1/visual-review', route => {
-    expect(route.request().postData()).toContain('filename="other.png"')
-    return route.fulfill({ json: {
-      model_id: 'screen-fixture', profile: 'assembly-local-v2', variant: null,
-      mode: 'board', review_only: true, score: 0.32, reference_threshold: 0.6,
-      pixel_threshold: 0.7, highlighted_pixels: 0, latency_ms: 14, width: 500, height: 350,
-      original_jpeg: png.toString('base64'), heatmap_png: png.toString('base64'), mask_png: png.toString('base64'),
-    } })
-  })
+  await page.route('**/api/v1/visual-review?mode=ensemble', route => route.fulfill({
+    status: 503, json: { detail: { message: 'Combined review unavailable.' } },
+  }))
   await page.goto('/new-inspection')
+  const buttons = page.getByRole('group', { name: 'Inspection mode' }).getByRole('button')
+  await expect(buttons).toHaveCount(2)
+  const [left, right] = await buttons.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
+  expect(left.y).toBe(right.y)
+  expect(left.x).toBeGreaterThanOrEqual(0)
+  expect(right.right).toBeLessThanOrEqual(360)
+  await page.getByRole('button', { name: 'Unsupported boards' }).click()
   await page.getByLabel('Choose a PCB image').setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: png })
-  await page.getByText('Advanced options').click()
-  await page.getByRole('button', { name: /Other boards/ }).click()
   await page.getByRole('button', { name: 'Run visual review' }).click()
-  await expect(page.getByText('No pixels exceeded the reference threshold')).toBeVisible()
-  await page.getByRole('slider', { name: 'Heatmap opacity' }).fill('68')
-  await expect(page.getByAltText('Anomaly heatmap overlay')).toHaveCSS('opacity', '0.68')
-  await page.getByRole('button', { name: 'Mask', exact: true }).click()
-  await expect(page.getByAltText('Anomaly mask')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Generate report' })).toHaveCount(0)
-  await page.route('**/api/v1/visual-review?mode=solder', route => route.fulfill({ json: {
-    model_id: 'tiles-fixture', profile: 'assembly-dinov2-v4', variant: 'tiles',
-    mode: 'solder', review_only: true, score: 0.32, reference_threshold: 0.6,
-    pixel_threshold: 0.7, highlighted_pixels: 0, latency_ms: 240, width: 500, height: 350,
-    original_jpeg: png.toString('base64'), heatmap_png: png.toString('base64'), mask_png: png.toString('base64'),
-  } }))
-  await page.getByRole('button', { name: 'Solder review' }).click()
-  await expect(page.getByText(/Model screen-fixture/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Run visual review' }).click()
-  await expect(page.getByText(/Full image and 20 overlapping tiles/)).toBeVisible()
-  await expect(page.getByText(/missed 109/)).toBeVisible()
-  await page.getByRole('button', { name: 'Supported boards' }).click()
-  await expect(page.getByRole('button', { name: 'Run inspection' })).toBeEnabled()
-  await expect(page.getByText(/No pixels exceeded/)).toHaveCount(0)
-  expect(saved).toBe(false)
+  await expect(page.getByRole('alert')).toContainText('Combined review unavailable.')
+  await expect(page.getByRole('button', { name: 'Run visual review' })).toBeEnabled()
   expect(modelRequests).toBe(1)
 })
 
